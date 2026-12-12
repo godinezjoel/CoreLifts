@@ -1,5 +1,5 @@
-const CACHE = "jf-v4";
-const SHELL = ["./", "./index.html", "./manifest.json", "./assets/icon-180.png"];
+const CACHE = "cl-v5";
+const SHELL = ["./", "./index.html", "./manifest.json", "./assets/icon-180.png", "./assets/logo.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

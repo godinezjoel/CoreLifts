@@ -35,7 +35,7 @@ MS_POINTS = {
 }
 MS_HOURLY = {"t": "tre200h0", "c": "jww003i0", "w": "fu3010h0", "g": "fu3010h1", "r": "rre150h0"}
 MS_HOURS = 48  # heute und morgen (Schweizer Zeit)
-UA = {"User-Agent": "jungfrau-lifte (github.com/godinezjoel/jungfrau-lifte)"}
+UA = {"User-Agent": "CoreLine (github.com/godinezjoel/CoreLine)"}
 AREA_MAP = {"grindelwald_wengen": "gw", "grindelwald_first": "fi", "muerren_schilthorn": "mu"}
 CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560)}
 BBOX = (7.80, 46.52, 8.12, 46.70)
