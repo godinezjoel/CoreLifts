@@ -53,8 +53,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .hid{fill:none;stroke-linecap:round;stroke-dasharray:2 5;vector-effect:non-scaling-stroke;opacity:.9}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
 .lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.92}.lbl text{fill:#0e1a24;font-family:Barlow,system-ui,sans-serif;font-weight:600}
-#tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px;z-index:2}
-#tip.on{display:flex}
+#tip{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .leg{display:flex;gap:4px 12px;padding:5px 12px 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
 .leg span{display:inline-flex;align-items:center;gap:4px}
 .d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
@@ -183,7 +182,8 @@ const setVB=()=>svg.setAttribute("viewBox",VB.map(n=>n.toFixed(1)).join(" "));
 // Liftnamen: kleine Schilder an der Linie, ohne Überlappung; beim Zoomen werden es mehr
 const CTX=document.createElement("canvas").getContext("2d"),FS=11;
 function labels(s){
- const out=[],boxes=[],v=[VB[0],VB[1],VB[0]+VB[2],VB[1]+VB[3]];
+ // Anordnung hängt nur vom Ausschnitt ab, nicht von der Auswahl: so springen die Schilder beim Antippen nicht
+ const out=[],boxes=[],v=[VB[0],VB[1],VB[0]+VB[2],VB[1]+VB[3]],h=(FS+7)*s,gap=4*s;
  const inV=x=>x[0]>v[0]&&x[0]<v[2]&&x[1]>v[1]&&x[1]<v[3];
  CTX.font=`600 ${FS}px Barlow, system-ui, sans-serif`;
  const list=[];
@@ -192,26 +192,38 @@ function labels(s){
   let pts=c.p.flat().filter(x=>x[2]&&inV(x));if(!pts.length)pts=c.p.flat().filter(inV);
   if(!pts.length)return;
   let len=0;for(let j=1;j<pts.length;j++)len+=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1]);
-  list.push({it,i,pts,len:sel===i?1e9:len});
+  list.push({it,i,pts,len});
  });
- list.sort((a,b)=>b.len-a.len);
- for(const {it,i,pts} of list){
-  const name=it.n.replace(/\s*\(.*?\)/g,""),w=(CTX.measureText(name).width+22)*s,h=(FS+7)*s,gap=4*s;
-  let done=false;
+ list.sort((a,b)=>b.len-a.len||a.i-b.i);
+ const place=(pts,w,free)=>{
   for(const f of [.5,.35,.65,.2,.8,.1,.9]){
    const [x,y]=pts[Math.min(pts.length-1,Math.floor(f*pts.length))];
    for(const dy of [-(h/2+gap),h/2+gap]){
     const bx=[x-w/2,y+dy-h/2,x+w/2,y+dy+h/2];
     if(bx[0]<v[0]||bx[1]<v[1]||bx[2]>v[2]||bx[3]>v[3])continue;
-    if(boxes.some(o=>bx[0]<o[2]+2*s&&bx[2]>o[0]-2*s&&bx[1]<o[3]+2*s&&bx[3]>o[1]-2*s))continue;
-    boxes.push(bx);
-    out.push(`<g class="lbl" data-i="${i}"><rect x="${bx[0].toFixed(1)}" y="${bx[1].toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(4*s).toFixed(1)}"${sel===i?` style="stroke:${COL[it.s]||"#888"};stroke-width:${(2*s).toFixed(1)}"`:""}/><circle cx="${(bx[0]+9*s).toFixed(1)}" cy="${(y+dy).toFixed(1)}" r="${(3.5*s).toFixed(1)}" fill="${COL[it.s]||"#888"}"/><text x="${(bx[0]+16*s).toFixed(1)}" y="${(y+dy+FS*.36*s).toFixed(1)}" font-size="${(FS*s).toFixed(1)}">${esc(name)}</text></g>`);
-    done=true;break;
+    if(free&&boxes.some(o=>bx[0]<o[2]+2*s&&bx[2]>o[0]-2*s&&bx[1]<o[3]+2*s&&bx[3]>o[1]-2*s))continue;
+    return [x,y+dy];
    }
-   if(done)break;
+  }
+  return null;
+ };
+ const tag=(i,it,[x,y],text,w,on)=>{
+  const x0=x-w/2,col=COL[it.s]||"#888";
+  return `<g class="lbl" data-i="${i}"><rect x="${x0.toFixed(1)}" y="${(y-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(4*s).toFixed(1)}"${on?` style="stroke:${col};stroke-width:${(2*s).toFixed(1)};opacity:1"`:""}/><circle cx="${(x0+9*s).toFixed(1)}" cy="${y.toFixed(1)}" r="${(3.5*s).toFixed(1)}" fill="${col}"/><text x="${(x0+16*s).toFixed(1)}" y="${(y+FS*.36*s).toFixed(1)}" font-size="${(FS*s).toFixed(1)}">${esc(text)}</text></g>`;
+ };
+ let selTag="";
+ for(const {it,i,pts} of list){
+  const name=it.n.replace(/\s*\(.*?\)/g,""),w=(CTX.measureText(name).width+22)*s;
+  let at=place(pts,w,true);
+  if(at){boxes.push([at[0]-w/2,at[1]-h/2,at[0]+w/2,at[1]+h/2]);if(sel!==i)out.push(tag(i,it,at,name,w,false))}
+  if(sel===i){
+   // gewählte Bahn: Schild mit Status obenauf, auch wenn es sonst keinen Platz hätte
+   const t=name+" · "+(WORD[it.s]||"?"),wt=(CTX.measureText(t).width+22)*s;
+   at=at||place(pts,w,false);
+   if(at){at=[Math.min(Math.max(at[0],v[0]+wt/2),v[2]-wt/2),at[1]];selTag=tag(i,it,at,t,wt,true)}
   }
  }
- return out.join("");
+ return out.join("")+selTag;
 }
 // Polylinie [[x,y,sichtbar],...] in Pfade für sichtbare (1) bzw. verdeckte (0) Stücke zerlegen
 function runs(pts,want){
@@ -298,10 +310,7 @@ function focusLift(i){
 function pick(i,zoomTo){
  sel=sel===i?null:i;if(sel!==null&&zoomTo)focusLift(sel);draw();
  document.querySelectorAll(".ls li[data-i]").forEach(li=>li.classList.toggle("hl",+li.dataset.i===sel));
- if(sel===null){tip.className="";return}
- const it=ITEMS[sel];
- tip.innerHTML=`<i class="d ${esc(it.s)}"></i><span>${esc(it.n)}</span><span style="margin-left:auto;color:var(--mut);font-weight:500">${esc(it.g)} · ${WORD[it.s]||"?"}</span>`;
- tip.className="on";
+ const it=ITEMS[sel];tip.textContent=sel===null?"":`${it.n}, ${it.g}, ${WORD[it.s]||"?"}`;
 }
 svg.addEventListener("click",e=>{if(moved)return;const h=e.target.closest("[data-i]");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
 
@@ -388,7 +397,7 @@ function defArea(){
  return Date.now()-(+ls("jf-fi-open")||0)<21*864e5?"fi":"mu";
 }
 function setArea(a){
- cur=a;sel=null;tip.className="";resetView();
+ cur=a;sel=null;tip.textContent="";resetView();
  document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.a===cur));
 }
 function render(){if(!manual&&D){const d=defArea();if(d!==cur)setArea(d)}index();tabs();draw();areas();snow();stamp()}
