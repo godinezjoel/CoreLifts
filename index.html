@@ -38,9 +38,9 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 <header><h1>Jungfrau Lifte</h1><div id="stamp">lädt …</div><button id="rf" aria-label="Neu laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
 <nav id="tabs" aria-label="Skigebiet">
-<button data-a="gw" aria-pressed="true">Grindelwald-Wengen<b></b></button>
+<button data-a="gw" aria-pressed="false">Grindelwald-Wengen<b></b></button>
 <button data-a="fi" aria-pressed="false">First<b></b></button>
-<button data-a="mu" aria-pressed="false">Mürren-Schilthorn<b></b></button>
+<button data-a="mu" aria-pressed="true">Mürren-Schilthorn<b></b></button>
 </nav>
 
 <style>
@@ -151,7 +151,7 @@ const $=id=>document.getElementById(id);
 const svg=$("map"),tip=$("tip");
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(_){}};
 // Panoramen pro Gebiet (scripts/panorama.py): Bild plus Linien in Bildpixeln, je Punkt [x,y,sichtbar]
-let D=null,PANO=null,cur="gw",sel=null,ITEMS=[],VB=null,BASE=null;
+let D=null,PANO=null,cur="mu",sel=null,ITEMS=[],VB=null,BASE=null;
 // Art der Bahn aus der Gruppenüberschrift im PDF, damit z. B. Sessel- und Skilift "Männlichen" unterschieden werden
 const kindOf=g=>/standseil/i.test(g)?"rail":/sessel/i.test(g)?"chair":/gondel/i.test(g)?"gondola":/luftseil|seilbahn/i.test(g)?"cable":/lift/i.test(g)?"drag":/bahn/i.test(g)?"rail":"";
 const choose=(c,g)=>c?(c.find(x=>x.k===kindOf(g))||c[0]):null;
@@ -379,7 +379,19 @@ function stamp(){
  el.innerHTML=`Lifte ${esc(lift)}${D.lifts?.ok===false?" ⚠︎":""}<br>geholt vor ${ago<1?"<1":ago} min`;
  el.className=ago>45||D.lifts?.ok===false?"err":"";
 }
-function render(){index();tabs();draw();areas();snow();stamp()}
+// Standardgebiet: First, sobald First offen hat (gilt weiter, solange First in den letzten 21 Tagen offen war,
+// damit ein Sturmtag nicht umschaltet), sonst Mürren-Schilthorn. Eine eigene Tab-Wahl gilt bis die App geschlossen wird.
+let manual=false;
+function defArea(){
+ const a=D?.lifts?.areas?.fi,open=a?.lifts?a.lifts[0]>0:(a?.groups||[]).some(g=>g.items.some(i=>i.s==="o"));
+ if(open)ls("jf-fi-open",String(Date.now()));
+ return Date.now()-(+ls("jf-fi-open")||0)<21*864e5?"fi":"mu";
+}
+function setArea(a){
+ cur=a;sel=null;tip.className="";resetView();
+ document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.a===cur));
+}
+function render(){if(!manual&&D){const d=defArea();if(d!==cur)setArea(d)}index();tabs();draw();areas();snow();stamp()}
 // Panoramen mit Linien (aus OpenStreetMap in die Panoramakamera projiziert)
 fetch("assets/pano.json").then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{PANO=g;VBK="";render()});
 
@@ -399,12 +411,11 @@ async function load(){
 $("rf").addEventListener("click",load);
 $("tabs").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
- cur=b.dataset.a;sel=null;tip.className="";resetView();
- document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b));
- try{localStorage.setItem("jf-area",cur)}catch(_){}
+ setArea(b.dataset.a);manual=true;
+ try{sessionStorage.setItem("jf-area",cur)}catch(_){}
  draw();areas();snow();
 });
-try{const s=ls("jf-area");if(s&&AREA[s]){cur=s;document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.a===cur))}}catch(_){}
+try{localStorage.removeItem("jf-area");const s=sessionStorage.getItem("jf-area");if(s&&AREA[s]){setArea(s);manual=true}}catch(_){}
 try{const c=localStorage.getItem("jf-data");if(c){D=JSON.parse(c);render()}}catch(_){}
 load();
 setInterval(()=>{if(document.visibilityState==="visible")load();else stamp()},60000);
