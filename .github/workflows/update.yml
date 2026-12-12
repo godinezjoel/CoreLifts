@@ -41,7 +41,7 @@ jobs:
           SAVE_PDF: ${{ inputs.save_pdf && 'pistendaten.pdf' || '' }}
         run: |
           mkdir -p site
-          cp index.html site/
+          cp -r index.html assets site/
           python scripts/update.py site/data.json
       - if: ${{ inputs.save_pdf }}
         uses: actions/upload-artifact@v4
