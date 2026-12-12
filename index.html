@@ -38,8 +38,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 <header><h1>Jungfrau Lifte</h1><div id="stamp">lädt …</div><button id="rf" aria-label="Neu laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
 <nav id="tabs" aria-label="Skigebiet">
-<button data-a="all" aria-pressed="true">Alle</button>
-<button data-a="gw" aria-pressed="false">Grindelwald-Wengen<b></b></button>
+<button data-a="gw" aria-pressed="true">Grindelwald-Wengen<b></b></button>
 <button data-a="fi" aria-pressed="false">First<b></b></button>
 <button data-a="mu" aria-pressed="false">Mürren-Schilthorn<b></b></button>
 </nav>
@@ -52,13 +51,6 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .cas{stroke:var(--map);opacity:.85}
 .dash{stroke:#fff;stroke-dasharray:5 7}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
-#map .st{fill:var(--snow);stroke:var(--ink);stroke-width:1.6px;vector-effect:non-scaling-stroke}
-#map .lb{font-family:"Barlow Semi Condensed",sans-serif;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--map);stroke-linejoin:round}
-#map .pk{fill:var(--ink);opacity:.8}
-#map .pl{font-family:Barlow,sans-serif;font-weight:600;fill:var(--ink);opacity:.85;paint-order:stroke;stroke:var(--map);stroke-linejoin:round}
-#map .pl tspan{font-weight:500;fill:var(--mut)}
-.slf{fill:var(--acc);stroke:var(--map);stroke-width:1.5px;vector-effect:non-scaling-stroke}
-.slt{font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;fill:var(--acc);paint-order:stroke;stroke:var(--map)}
 .mb{position:absolute;top:6px;display:flex;gap:5px;z-index:2}
 .mb button{opacity:.94}
 .mb.r{right:6px;flex-direction:column}.mb.l{left:6px;flex-wrap:wrap;max-width:calc(100% - 70px)}
@@ -72,19 +64,17 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .leg span{display:inline-flex;align-items:center;gap:4px}
 .d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .d.o{background:var(--ok)}.d.c{background:var(--no)}.d.p{background:var(--pre)}
-.leg .sq{display:inline-block;width:9px;height:9px;background:var(--acc);transform:rotate(45deg);margin-right:3px}
 .leg .pi{display:inline-block;width:14px;height:3px;border-radius:2px}
 </style>
 <div id="mapw">
 <svg id="map" role="img" aria-label="Karte der Bahnen, mit zwei Fingern zoomen"></svg>
-<div class="mb l"><span id="sub" hidden><button data-s="all" aria-pressed="true">Ganzes Gebiet</button> <button data-s="we" aria-pressed="false">Wengen</button></span> <button id="pist" aria-pressed="true">Pisten</button></div>
+<div class="mb l"><span id="sub" hidden><button data-s="all" aria-pressed="true">Ganzes Gebiet</button> <button data-s="we" aria-pressed="false">Wengen</button></span></div>
 <div class="mb r"><button id="zin" aria-label="Vergrössern">+</button><button id="zout" aria-label="Verkleinern">−</button><button id="zreset" aria-label="Ganze Karte zeigen" hidden>⤢</button></div>
 <div id="tip" role="status"></div></div>
-<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="sq"></i>SLF-Station</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span></div>
+<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span></div>
 
 <style>
 #areas{display:grid;gap:8px;padding:8px}
-@media(min-width:900px){#areas.multi{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .ac{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .ah{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;margin:-4px -4px 0;padding:4px;border-radius:6px;-webkit-tap-highlight-color:transparent}
 .ah:focus-visible{outline:2px solid var(--acc)}
@@ -126,7 +116,11 @@ summary span{color:var(--mut);font-weight:500}
 
 <style>
 #snow{margin:0 8px 8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-#snow h2{margin:0;font-size:19px}
+#snow{margin-top:0;padding-top:10px}
+#snow summary{min-height:32px;flex-wrap:wrap;gap:2px 10px}
+#snow summary h2{margin:0;font-size:19px}
+#snow summary span{font-size:13.5px}
+#snow[open] summary{margin-bottom:4px}
 #snow .sub{font-size:12px;color:var(--mut);margin:0 0 4px}
 .sr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .sr .nm{font-weight:600;line-height:1.15}.sr .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
@@ -142,13 +136,13 @@ summary span{color:var(--mut);font-weight:500}
 footer{padding:4px 12px 22px;font-size:12px;color:var(--mut)}
 footer a{color:var(--acc)}
 </style>
-<section id="snow">
-<h2>Schnee gemessen</h2>
+<details id="snow">
+<summary><h2>Schnee gemessen</h2><span id="ssum"></span></summary>
 <p class="sub">SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk</p>
 <div id="srows"></div>
 <div class="wr" id="wind"></div>
 <div class="wr" id="temps"></div>
-</section>
+</details>
 <footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Relief: eigene Darstellung aus Terrain Tiles (AWS Open Data). Aktualisierung alle ~5–10 min per GitHub Actions.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
 
@@ -157,7 +151,6 @@ footer a{color:var(--acc)}
 const AREA={gw:{name:"Grindelwald-Wengen",vb:[7.902,46.543,8.042,46.628]},fi:{name:"Grindelwald-First",vb:[8.010,46.618,8.092,46.680]},mu:{name:"Mürren-Schilthorn",vb:[7.826,46.538,7.918,46.602]}};
 // zweite Ansicht für das dichte Gebiet Wengen – Männlichen – Kleine Scheidegg
 const SUB={we:[7.912,46.571,7.982,46.620]};
-const PEAKS=[[8.0053,46.5776,"Eiger",3967],[7.9973,46.5586,"Mönch",4107],[7.9625,46.5368,"Jungfrau",4158],[8.0174,46.6764,"Faulhorn",2681],[7.835,46.5573,"Schilthorn",2970]];
 // Relief-Hintergrund (scripts/relief.py): Ausschnitt 7.79–8.12 / 46.515–46.695
 const RELIEF=[7.79,46.515,8.12,46.695],DARK=matchMedia("(prefers-color-scheme: dark)");
 const COL={o:"#16a34a",c:"#dc2626",p:"#f59e0b"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
@@ -170,7 +163,7 @@ const px=([lon,lat])=>[(lon-LON0)*K,(LAT0-lat)*K*R];
 const $=id=>document.getElementById(id);
 const svg=$("map"),tip=$("tip");
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(_){}};
-let D=null,GEO=null,cur="all",sub=ls("jf-sub")==="we"?"we":"all",showP=ls("jf-pist")!=="0",sel=null,ITEMS=[],VB=null,BASE=null;
+let D=null,GEO=null,cur="gw",sub=ls("jf-sub")==="we"?"we":"all",sel=null,ITEMS=[],VB=null,BASE=null;
 // Art der Bahn aus der Gruppenüberschrift im PDF, damit z. B. Sessel- und Skilift "Männlichen" unterschieden werden
 const kindOf=g=>/standseil/i.test(g)?"rail":/sessel/i.test(g)?"chair":/gondel/i.test(g)?"gondola":/luftseil|seilbahn/i.test(g)?"cable":/lift/i.test(g)?"drag":/bahn/i.test(g)?"rail":"";
 const choose=(c,g)=>c?(c.find(x=>x.k===kindOf(g))||c[0]):null;
@@ -185,9 +178,8 @@ function index(){
   }
  }
 }
-function placer(){const B=[];return(x,y,w,h)=>{for(const b of B)if(x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]&&y+h>b[1])return false;B.push([x,y,w,h]);return true}}
 function baseBox(){
- const v=cur==="all"?[7.822,46.526,8.090,46.680]:cur==="gw"&&sub==="we"?SUB.we:AREA[cur].vb;
+ const v=cur==="gw"&&sub==="we"?SUB.we:AREA[cur].vb;
  const [x0,y0]=px([v[0],v[3]]),[x1,y1]=px([v[2],v[1]]);
  return [x0,y0,x1-x0,y1-y0];
 }
@@ -198,14 +190,13 @@ function draw(){
  if(!VB)resetView();
  $("sub").hidden=cur!=="gw";
  document.querySelectorAll("#sub button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===sub));
- $("pist").setAttribute("aria-pressed",showP);
  setVB();
  const k=VB[2]/Math.max(svg.clientWidth||380,1); // Karteneinheiten pro Bildschirmpixel
- const z=VB[2]/BASE[2],lw=cur==="all"&&z>.6?5:6.5,fs=13*k;
+ const z=VB[2]/BASE[2],lw=6.5;
  const [rx0,ry0]=px([RELIEF[0],RELIEF[3]]),[rx1,ry1]=px([RELIEF[2],RELIEF[1]]);
  let s=`<image href="assets/relief-${DARK.matches?"dark":"light"}.webp" x="${rx0}" y="${ry0}" width="${rx1-rx0}" height="${ry1-ry0}" preserveAspectRatio="none"/>`;
  const d=pts=>pts.map((p,j)=>(j?"L":"M")+px(p).map(n=>n.toFixed(1)).join(" ")).join("");
- if(showP)for(const p of GEO?.pistes||[])s+=`<path class="pist" d="${d(p.c)}" style="stroke:${PC[p.d]||PC.intermediate};stroke-width:1.6px;opacity:.75"/>`;
+ for(const p of GEO?.pistes||[])s+=`<path class="pist" d="${d(p.c)}" style="stroke:${PC[p.d]||PC.intermediate};stroke-width:1.6px;opacity:.75"/>`;
  const top=[];
  ITEMS.forEach((it,i)=>{
   const c=choose(GEO?.lifts?.[it.key],it.g);if(!c)return;
@@ -215,14 +206,6 @@ function draw(){
    sel===i?top.push(t):s+=t}
  });
  s+=top.join("");
- const ok=placer(),[x0,y0,W,H]=VB,inV=(x,y)=>x>=x0&&x<=x0+W&&y>=y0&&y<=y0+H;
- for(const [lon,lat,n,h] of PEAKS){const [x,y]=px([lon,lat]);if(!inV(x,y))continue;const t=`${n} ${h}`;if(!ok(x-t.length*fs*.27,y,t.length*fs*.55,fs*1.3))continue;
-  s+=`<path class="pk" d="M${x-5*k} ${y+4*k}L${x} ${y-4*k}L${x+5*k} ${y+4*k}Z"/><text class="pl" x="${x}" y="${y+fs*1.1}" text-anchor="middle" style="font-size:${fs*.9}px;stroke-width:${3.5*k}px">${n} <tspan>${h}</tspan></text>`}
- for(const [n,lon,lat] of GEO?.stations||[]){const [x,y]=px([lon,lat]);if(!inV(x,y))continue;s+=`<circle class="st" cx="${x}" cy="${y}" r="${4.5*k}"/>`;
-  if(ok(x+6*k,y-fs*1.3,n.length*fs*.5,fs*1.1))s+=`<text class="lb" x="${x+6*k}" y="${y-5*k}" style="font-size:${fs}px;stroke-width:${4*k}px">${esc(n)}</text>`}
- for(const st of D?.slf?.snow||[]){if(st.hs==null)continue;const [x,y]=px([st.lon,st.lat]);if(!inV(x,y))continue;const a=5*k;
-  s+=`<rect class="slf" x="${x-a}" y="${y-a}" width="${2*a}" height="${2*a}" transform="rotate(45 ${x} ${y})"/>`;
-  if(ok(x+a*1.7,y-fs*.6,fs*2.6,fs*1.1))s+=`<text class="slt" x="${x+a*1.7}" y="${y+fs*.4}" style="font-size:${fs*1.05}px;stroke-width:${4*k}px">${Math.round(st.hs)} cm</text>`}
  svg.innerHTML=s;
 }
 
@@ -268,7 +251,6 @@ $("zin").addEventListener("click",()=>zbtn(1.6));
 $("zout").addEventListener("click",()=>zbtn(1/1.6));
 $("zreset").addEventListener("click",()=>{resetView();draw()});
 $("sub").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;sub=b.dataset.s;ls("jf-sub",sub);resetView();draw()});
-$("pist").addEventListener("click",()=>{showP=!showP;ls("jf-pist",showP?"1":"0");draw()});
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(draw,150)});
 // zur gewählten Bahn zoomen
 function focusLift(i){
@@ -289,14 +271,13 @@ function pick(i,zoomTo){
 }
 svg.addEventListener("click",e=>{if(moved)return;const h=e.target.closest(".hit");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
 
-// zugeklappte Gebietskarten merken
-let SHUT=new Set();
-try{SHUT=new Set(JSON.parse(ls("jf-shut")||"[]"))}catch(_){}
+// aufgeklappte Gebietskarten merken (Standard: zu)
+let OPENC=new Set();
+try{OPENC=new Set(JSON.parse(ls("jf-cards")||"[]"))}catch(_){}
 const fr=(v)=>v?`${v[0]}<small>/${v[1]}</small>`:"–";
 function areas(){
  const A=D?.lifts?.areas||{};
- const keys=cur==="all"?Object.keys(AREA):[cur];
- $("areas").className=keys.length>1?"multi":"";
+ const keys=[cur];
  const ord={o:0,p:1,c:2};
  $("areas").innerHTML=keys.map(k=>{
   const a=A[k]||{};
@@ -304,7 +285,7 @@ function areas(){
   const groups=[...new Set(its.map(([it])=>it.g))];
   const lifts=a.lifts||[its.filter(([it])=>it.s==="o").length,its.length];
   const secs=Object.entries(a.sections||{});
-  const shut=SHUT.has(k);
+  const shut=!OPENC.has(k);
   return `<section class="ac${shut?" shut":""}"><div class="ah" role="button" tabindex="0" aria-expanded="${!shut}" data-k="${k}"><h2>${esc(AREA[k].name)}<small>${esc(a.alt||"")}${a.quality&&!/keine/i.test(a.quality)?" · "+esc(a.quality):""}</small></h2><div class="big">${lifts[0]}<small>/${lifts[1]} Anlagen</small></div><i class="chev" aria-hidden="true"></i></div>
   <div class="bar"><i style="width:${lifts[1]?(lifts[0]/lifts[1]*100).toFixed(0):0}%"></i></div>
   <div class="body"><div class="kv"><div><b>${fr(a.km)}</b><span>Pisten-km</span></div><div><b>${a.snow??"–"} cm</b><span>Schnee (Bahn)</span></div><div><b>${a.newsnow??"–"} cm</b><span>Neu 24 h</span></div><div><b>${a.aval?`<span class="av" style="background:${AVC[a.aval]}">${a.aval}</span>`:"–"}</b><span>Lawinenstufe</span></div></div>
@@ -316,7 +297,7 @@ function areas(){
 function toggleCard(ah){
  const k=ah.dataset.k,sec=ah.closest(".ac"),shut=!sec.classList.contains("shut");
  sec.classList.toggle("shut",shut);ah.setAttribute("aria-expanded",!shut);
- shut?SHUT.add(k):SHUT.delete(k);ls("jf-shut",JSON.stringify([...SHUT]));
+ shut?OPENC.delete(k):OPENC.add(k);ls("jf-cards",JSON.stringify([...OPENC]));
 }
 $("areas").addEventListener("click",e=>{
  const ah=e.target.closest(".ah");if(ah){toggleCard(ah);return}
@@ -337,8 +318,9 @@ const AREAN={gw:"Grindelwald-Wengen",fi:"First",mu:"Mürren-Schilthorn"};
 const hm=iso=>iso?new Date(iso.endsWith("Z")?iso:iso+"Z").toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit"}):"";
 function snow(){
  const S=D?.slf||{};
- const f=x=>cur==="all"||x.area===cur;
+ const f=x=>x.area===cur;
  const rows=(S.snow||[]).filter(f);
+ $("ssum").textContent=rows.filter(s=>s.hs!=null).map(s=>`${s.name} ${s.hs} cm`).join(" · ");
  const man=(S.manual||[]).filter(f).filter(m=>m.hs!=null);
  $("srows").innerHTML=rows.map(s=>{
   const d=s.d24,hn=s.hn;
@@ -389,7 +371,7 @@ $("tabs").addEventListener("click",e=>{
  try{localStorage.setItem("jf-area",cur)}catch(_){}
  draw();areas();snow();
 });
-try{const s=ls("jf-area");if(s&&(s==="all"||AREA[s])){cur=s;document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.a===cur))}}catch(_){}
+try{const s=ls("jf-area");if(s&&AREA[s]){cur=s;document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.a===cur))}}catch(_){}
 try{const c=localStorage.getItem("jf-data");if(c){D=JSON.parse(c);render()}}catch(_){}
 load();
 setInterval(()=>{if(document.visibilityState==="visible")load();else stamp()},60000);
