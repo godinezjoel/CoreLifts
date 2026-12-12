@@ -406,12 +406,13 @@ $("areas").addEventListener("click",e=>{
 });
 
 function snow(){
- const S=D?.slf||{};
+ const S=D?.slf||{},a=D?.lifts?.areas?.[cur]||{};
  const f=x=>x.area===cur;
  const rows=(S.snow||[]).filter(f);
- $("ssum").textContent=rows.filter(s=>s.hs!=null).map(s=>`${s.name} ${s.hs} cm`).join(" · ");
+ const q=a.quality&&!/keine/i.test(a.quality)?a.quality:null;
+ $("ssum").textContent=[q,a.snow!=null?`${a.snow} cm`:null].filter(Boolean).join(" · ");
  const man=(S.manual||[]).filter(f).filter(m=>m.hs!=null);
- const row=(s,hs)=>`<div class="sr"><div class="nm">${esc(s.name)}<span>${s.elev} m</span></div><div class="sv"><b>${hs} cm</b>${s.hn!=null?`<div><span class="up">+${Math.round(s.hn)} neu</span></div>`:""}</div></div>`;
+ const row=(s,hs)=>{const hn=s.hn!=null?Math.round(s.hn):0;return `<div class="sr"><div class="nm">${esc(s.name)}<span>${s.elev} m</span></div><div class="sv"><b>${hs} cm</b> <small style="color:var(--mut);font-size:12px">gesamt</small>${hn>0?`<div><span class="up">${hn} cm Neuschnee</span></div>`:""}</div></div>`};
  $("srows").innerHTML=rows.map(s=>row(s,s.hs??"–")).join("")+man.map(s=>row(s,Math.round(s.hs))).join("")||`<p class="sub">Keine Stationsdaten.</p>`;
  const src=$("ssrc");
  src.innerHTML=S.ok===false?`<span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:"";
