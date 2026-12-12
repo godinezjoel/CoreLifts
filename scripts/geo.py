@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baut assets/geo.json: echte Linien aller Bahnen, Zahnradbahnen und Pisten im Jungfraugebiet.
+"""Baut data/geo.json: echte Linien aller Bahnen, Zahnradbahnen und Pisten im Jungfraugebiet.
 
 Quelle: Overture Maps (Daten aus OpenStreetMap, ODbL), gelesen per HTTP-Range direkt aus dem
 öffentlichen S3-Bucket, nur die Zeilengruppen in der Bounding Box. Einmalig lokal ausführen:
@@ -14,7 +14,7 @@ OV = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com"
 REL = os.environ.get("OVERTURE_RELEASE", "release/2026-11-18.0")
 BBOX = (7.75, 46.48, 8.16, 46.72)
 CACHE = os.path.join(os.environ.get("TMPDIR", "/tmp"), "overture")
-OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "geo.json")
+OUT = os.path.join(os.path.dirname(__file__), "..", "data", "geo.json")
 CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560)}
 S = requests.Session()
 

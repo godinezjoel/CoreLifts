@@ -44,12 +44,13 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </nav>
 
 <style>
-#mapw{position:relative;margin:0 8px;background:var(--map);border-radius:10px;overflow:hidden}
+#mapw{position:relative;margin:0 8px;background:#e6edf5;border-radius:10px;overflow:hidden}
 #map{display:block;width:100%;height:auto;max-height:60vh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 #map.drag{cursor:grabbing}
 .lift,.pist,.cas,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.cas{stroke:var(--map);opacity:.85}
+.cas{stroke:#fff;opacity:.9}
 .dash{stroke:#fff;stroke-dasharray:5 7}
+.hid{fill:none;stroke-linecap:round;stroke-dasharray:2 5;vector-effect:non-scaling-stroke;opacity:.9}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
 #tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px;z-index:2}
 #tip.on{display:flex}
@@ -62,7 +63,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <div id="mapw">
 <svg id="map" role="img" aria-label="Karte der Bahnen, mit zwei Fingern zoomen"></svg>
 <div id="tip" role="status"></div></div>
-<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span></div>
+<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span><span><i class="pi" style="background:repeating-linear-gradient(90deg,var(--mut) 0 3px,transparent 3px 6px)"></i>verdeckt/Tunnel</span></div>
 
 <style>
 #areas{display:grid;gap:8px;padding:8px}
@@ -134,25 +135,22 @@ footer a{color:var(--acc)}
 <div class="wr" id="wind"></div>
 <div class="wr" id="temps"></div>
 </details>
-<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Relief: eigene Darstellung aus Terrain Tiles (AWS Open Data). Aktualisierung alle ~5–10 min per GitHub Actions.
+<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Panorama: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Blickwinkel wie die offiziellen Pistenpläne. Aktualisierung alle ~5–10 min per GitHub Actions.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
 
 <script>
 {
-const AREA={gw:{name:"Grindelwald-Wengen",vb:[7.902,46.543,8.042,46.628]},fi:{name:"Grindelwald-First",vb:[8.010,46.618,8.092,46.680]},mu:{name:"Mürren-Schilthorn",vb:[7.826,46.538,7.918,46.602]}};
-// Relief-Hintergrund (scripts/relief.py): Ausschnitt 7.79–8.12 / 46.515–46.695
-const RELIEF=[7.79,46.515,8.12,46.695],DARK=matchMedia("(prefers-color-scheme: dark)");
+const AREA={gw:{name:"Grindelwald-Wengen"},fi:{name:"Grindelwald-First"},mu:{name:"Mürren-Schilthorn"}};
 const COL={o:"#16a34a",c:"#dc2626",p:"#f59e0b"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
 const PC={easy:"#2f7fe0",intermediate:"#e03131",advanced:"#16181d",freeride:"#f08c00"};
 const AVC={1:"#ccff66",2:"#ffff00",3:"#ff9900",4:"#ff0000",5:"#9a0000"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm=s=>String(s).toLowerCase().replace(/\(.*?\)/g,"").replace(/[–—-]/g,"-").replace(/[^a-zäöü\-]/g,"");
-const K=4000,LAT0=46.68,LON0=7.82,R=1.46;
-const px=([lon,lat])=>[(lon-LON0)*K,(LAT0-lat)*K*R];
 const $=id=>document.getElementById(id);
 const svg=$("map"),tip=$("tip");
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(_){}};
-let D=null,GEO=null,cur="gw",sel=null,ITEMS=[],VB=null,BASE=null;
+// Panoramen pro Gebiet (scripts/panorama.py): Bild plus Linien in Bildpixeln, je Punkt [x,y,sichtbar]
+let D=null,PANO=null,cur="gw",sel=null,ITEMS=[],VB=null,BASE=null;
 // Art der Bahn aus der Gruppenüberschrift im PDF, damit z. B. Sessel- und Skilift "Männlichen" unterschieden werden
 const kindOf=g=>/standseil/i.test(g)?"rail":/sessel/i.test(g)?"chair":/gondel/i.test(g)?"gondola":/luftseil|seilbahn/i.test(g)?"cable":/lift/i.test(g)?"drag":/bahn/i.test(g)?"rail":"";
 const choose=(c,g)=>c?(c.find(x=>x.k===kindOf(g))||c[0]):null;
@@ -163,47 +161,56 @@ function index(){
  for(const k of Object.keys(AREA)){
   for(const g of A[k]?.groups||[])for(const it of g.items){
    const key=k+"|"+norm(it.n);
-   ITEMS.push({a:k,g:g.g,n:it.n,s:it.s,key,geo:!!GEO?.lifts?.[key]});
+   ITEMS.push({a:k,g:g.g,n:it.n,s:it.s,key});
   }
  }
 }
-function baseBox(){
- const v=AREA[cur].vb;
- const [x0,y0]=px([v[0],v[3]]),[x1,y1]=px([v[2],v[1]]);
- return [x0,y0,x1-x0,y1-y0];
-}
-function resetView(){BASE=baseBox();VB=BASE.slice()}
+const pano=()=>PANO?.[cur];
+const geoOf=it=>choose(pano()?.lifts?.[it.key],it.g);
+function resetView(){const p=pano();BASE=p?[0,0,p.w,p.h]:[0,0,2400,1744];VB=BASE.slice()}
 const setVB=()=>svg.setAttribute("viewBox",VB.map(n=>n.toFixed(1)).join(" "));
+// Polylinie [[x,y,sichtbar],...] in Pfade für sichtbare (1) bzw. verdeckte (0) Stücke zerlegen
+function runs(pts,want){
+ let d="",on=false;
+ for(let j=1;j<pts.length;j++){
+  const a=pts[j-1],b=pts[j],ok=(a[2]&&b[2]?1:0)===want;
+  if(ok){d+=(on?"":"M"+a[0]+" "+a[1])+"L"+b[0]+" "+b[1];on=true}else on=false;
+ }
+ return d;
+}
 
 function draw(){
- if(!VB)resetView();
+ const p=pano();
+ if(!VB||!p||BASE[2]!==p.w)resetView();
  setVB();
- const k=VB[2]/Math.max(svg.clientWidth||380,1); // Karteneinheiten pro Bildschirmpixel
- const z=VB[2]/BASE[2],lw=6.5;
- const [rx0,ry0]=px([RELIEF[0],RELIEF[3]]),[rx1,ry1]=px([RELIEF[2],RELIEF[1]]);
- let s=`<image href="assets/relief-${DARK.matches?"dark":"light"}.webp" x="${rx0}" y="${ry0}" width="${rx1-rx0}" height="${ry1-ry0}" preserveAspectRatio="none"/>`;
- const d=pts=>pts.map((p,j)=>(j?"L":"M")+px(p).map(n=>n.toFixed(1)).join(" ")).join("");
- for(const p of GEO?.pistes||[])s+=`<path class="pist" d="${d(p.c)}" style="stroke:${PC[p.d]||PC.intermediate};stroke-width:1.6px;opacity:.75"/>`;
+ if(!p){svg.innerHTML="";return}
+ const lw=4.5;
+ let s=`<image href="${p.img}" width="${p.w}" height="${p.h}"/>`;
+ for(const q of p.pistes){const dd=runs(q.p,1);if(dd)s+=`<path class="pist" d="${dd}" style="stroke:${PC[q.d]||PC.intermediate};stroke-width:1.8px"/>`}
  const top=[];
  ITEMS.forEach((it,i)=>{
-  const c=choose(GEO?.lifts?.[it.key],it.g);if(!c)return;
-  const w=sel===i?lw+3:lw,col=COL[it.s]||"#888";
-  for(const p of c.p){const dd=d(p);
-   const t=`<path class="cas" d="${dd}" style="stroke-width:${w+3}px"/><path class="lift" d="${dd}" style="stroke:${col};stroke-width:${w}px"/>${c.k==="rail"?`<path class="dash" d="${dd}" style="stroke-width:${w/3}px"/>`:""}<path class="hit" data-i="${i}" d="${dd}"/>`;
-   sel===i?top.push(t):s+=t}
+  const c=geoOf(it);if(!c)return;
+  const w=sel===i?lw+2.5:lw,col=COL[it.s]||"#888";
+  let t="";
+  for(const part of c.p){
+   const vis=runs(part,1),hid=it.a===cur?runs(part,0):"";
+   if(hid)t+=`<path class="hid" d="${hid}" style="stroke:${col};stroke-width:${Math.max(2,w/2)}px"/>`;
+   if(vis)t+=`<path class="cas" d="${vis}" style="stroke-width:${w+3}px"/><path class="lift" d="${vis}" style="stroke:${col};stroke-width:${w}px"/>${c.k==="rail"?`<path class="dash" d="${vis}" style="stroke-width:${w/3}px"/>`:""}`;
+   if(vis||hid)t+=`<path class="hit" data-i="${i}" d="${runs(part,1)+runs(part,0)}"/>`;
+  }
+  sel===i?top.push(t):s+=t;
  });
  s+=top.join("");
  svg.innerHTML=s;
 }
 
 // ---- Zoomen und Verschieben: zwei Finger zoomen, ein Finger verschiebt, Doppeltipp zoomt hinein
-function zoomAt(f,cx,cy){ // cx,cy in Karteneinheiten
- const w=Math.min(BASE[2]*1.15,Math.max(BASE[2]/10,70,VB[2]/f)),r=w/VB[2]; // max. ca. 1,3 km Breite
+function zoomAt(f,cx,cy){ // cx,cy in Bildpixeln
+ const w=Math.min(BASE[2],Math.max(BASE[2]/6,VB[2]/f)),r=w/VB[2]; // bis 6-fach
  VB=[cx-(cx-VB[0])*r,cy-(cy-VB[1])*r,w,VB[3]*r];clampVB();
 }
 function clampVB(){
- const [rx0,ry0]=px([RELIEF[0],RELIEF[3]]),[rx1,ry1]=px([RELIEF[2],RELIEF[1]]);
- VB[0]=Math.min(Math.max(VB[0],rx0),rx1-VB[2]);VB[1]=Math.min(Math.max(VB[1],ry0),ry1-VB[3]);
+ VB[0]=Math.min(Math.max(VB[0],0),BASE[2]-VB[2]);VB[1]=Math.min(Math.max(VB[1],0),BASE[3]-VB[3]);
 }
 function toMap(cx,cy){const b=svg.getBoundingClientRect(),s=Math.max(VB[2]/b.width,VB[3]/b.height);
  return [VB[0]+(cx-b.left-(b.width-VB[2]/s)/2)*s,VB[1]+(cy-b.top-(b.height-VB[3]/s)/2)*s]}
@@ -236,8 +243,9 @@ svg.addEventListener("wheel",e=>{e.preventDefault();const [cx,cy]=toMap(e.client
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(draw,150)});
 // zur gewählten Bahn zoomen
 function focusLift(i){
- const it=ITEMS[i],c=choose(GEO?.lifts?.[it.key],it.g);if(!c)return;
- const P2=c.p.flat().map(px),xs=P2.map(p=>p[0]),ys=P2.map(p=>p[1]);
+ const c=geoOf(ITEMS[i]);if(!c)return;
+ let P2=c.p.flat();if(P2.some(p=>p[2]))P2=P2.filter(p=>p[2]);
+ const xs=P2.map(p=>p[0]),ys=P2.map(p=>p[1]);
  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
  let w=Math.max((Math.max(...xs)-Math.min(...xs))*1.8,((Math.max(...ys)-Math.min(...ys))*1.8)*BASE[2]/BASE[3],BASE[2]/6);
  w=Math.min(w,BASE[2]);const h=w*BASE[3]/BASE[2];
@@ -272,7 +280,7 @@ function areas(){
   <div class="bar"><i style="width:${lifts[1]?(lifts[0]/lifts[1]*100).toFixed(0):0}%"></i></div>
   <div class="body"><div class="kv"><div><b>${fr(a.km)}</b><span>Pisten-km</span></div><div><b>${a.snow??"–"} cm</b><span>Schnee (Bahn)</span></div><div><b>${a.newsnow??"–"} cm</b><span>Neu 24 h</span></div><div><b>${a.aval?`<span class="av" style="background:${AVC[a.aval]}">${a.aval}</span>`:"–"}</b><span>Lawinenstufe</span></div></div>
   ${a.info?`<p class="note">${esc(a.info)}</p>`:""}
-  ${groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>`<li class="${esc(it.s)}${sel===i?" hl":""}"${it.geo?` data-i="${i}"`:""}><i class="d ${esc(it.s)}"></i>${esc(it.n)}</li>`).join("")}</ul></div>`).join("")}
+  ${groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>`<li class="${esc(it.s)}${sel===i?" hl":""}"${geoOf(it)?` data-i="${i}"`:""}><i class="d ${esc(it.s)}"></i>${esc(it.n)}</li>`).join("")}</ul></div>`).join("")}
   ${secs.map(([sn,list])=>`<details><summary>${esc(sn)} <span>${list.filter(x=>x.s==="o").length}/${list.length} offen</span></summary><ul class="ls">${list.slice().sort((x,y)=>ord[x.s]-ord[y.s]).map(x=>`<li class="${esc(x.s)}"><i class="d ${esc(x.s)}"></i>${esc(x.n)}</li>`).join("")}</ul></details>`).join("")}
   </div></section>`}).join("");
 }
@@ -328,8 +336,8 @@ function stamp(){
  el.className=ago>45||D.lifts?.ok===false?"err":"";
 }
 function render(){index();tabs();draw();areas();snow();stamp()}
-// Statische Kartendaten (Linien aus OpenStreetMap)
-fetch("assets/geo.json").then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{GEO=g;render()});
+// Panoramen mit Linien (aus OpenStreetMap in die Panoramakamera projiziert)
+fetch("assets/pano.json").then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{PANO=g;resetView();render()});
 
 let busy=false;
 async function load(){
@@ -345,7 +353,6 @@ async function load(){
  finally{busy=false;$("rf").classList.remove("spin")}
 }
 $("rf").addEventListener("click",load);
-DARK.addEventListener?.("change",draw);
 $("tabs").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
  cur=b.dataset.a;sel=null;tip.className="";resetView();

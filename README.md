@@ -14,7 +14,8 @@ Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwal
 Hinweis: GitHub-Cronjobs sind "best effort" (oft 5–15 min Verzögerung) und pausieren nach 60 Tagen ohne Commit im Repo.
 
 ## Karte
-- **Linien** (Bahnen, Zahnradbahnen, Pisten mit Schwierigkeit): OpenStreetMap über Overture Maps, gebaut mit `scripts/geo.py` → `assets/geo.json`.
-- **2D-Relief**: `scripts/relief.py` → `assets/relief-*.webp`.
-- Diese Skripte laufen nur bei Bedarf lokal (`pip install numpy pillow requests pyarrow shapely networkx`), nicht im Actions-Job.
+Pro Gebiet ein Panorama aus demselben Blickwinkel wie der offizielle Pistenplan (GW von Nordwesten auf die Eiger-Nordwand, First von Süden, Mürren von Osten). Bild und Linien sind aus echten Daten gerechnet, nur der Blickwinkel ist übernommen.
+- **Linien** (Bahnen, Zahnradbahnen, Pisten mit Schwierigkeit): OpenStreetMap über Overture Maps, gebaut mit `scripts/geo.py` → `data/geo.json`.
+- **Panoramen**: `scripts/panorama.py` rendert aus Terrain Tiles (Höhen) und ESA WorldCover (Wald, Fels, Gletscher) `assets/pano-*.webp` und projiziert die Linien mit derselben Kamera nach `assets/pano.json` (verdeckte Stücke und Tunnel werden gestrichelt gezeichnet).
+- Diese Skripte laufen nur bei Bedarf lokal (`pip install numpy pillow requests pyarrow shapely networkx rasterio`), nicht im Actions-Job.
   Der Live-Status kommt weiterhin alle paar Minuten aus dem PDF und färbt die Linien ein.
