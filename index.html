@@ -119,10 +119,13 @@ summary span{color:var(--mut);font-weight:500}
 .wi{font-size:28px;line-height:1}
 .wt{display:flex;flex-wrap:wrap;gap:4px 14px;padding:7px 0 2px;border-top:1px solid var(--line);font-size:14px}
 .wt b{font-family:"Barlow Semi Condensed",sans-serif}.wt span{white-space:nowrap}
-.fc{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:6px 8px;align-items:center;font-size:13.5px}
+.fc{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto) auto;gap:6px 10px;align-items:center;font-size:13.5px}
+.fc .c{text-align:center}
+.fc .sl{display:flex;align-items:center;gap:3px;justify-content:center;white-space:nowrap}
+.fc .past{opacity:.4}
 .fc .h{font-size:11.5px;color:var(--mut)}
 .fc b{font-family:"Barlow Semi Condensed",sans-serif;font-size:15px}
-.fc .ic{font-size:20px;line-height:1}
+.fc .ic{font-size:19px;line-height:1}
 .fc .r{text-align:right;white-space:nowrap}
 .cam{padding:8px 0;border-top:1px solid var(--line)}
 .cam h3{margin:0 0 5px;font-size:15px;display:flex;gap:8px;align-items:baseline}
@@ -164,7 +167,7 @@ footer a{color:var(--acc)}
 <p class="sub">Bilder der Jungfraubahnen und Schilthornbahn (Roundshot, Feratel), alle ~10 min neu. Antippen öffnet die Originalseite mit 360°-Ansicht.</p>
 </details>
 <main id="areas"></main>
-<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Panorama: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Blickwinkel wie die offiziellen Pistenpläne. Wetter: Live-Daten der Jungfraubahnen (jungfrau.ch) pro Station. Webcams: Jungfraubahnen und Schilthornbahn über Roundshot und Feratel. Aktualisierung alle ~5–10 min per GitHub Actions.
+<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Panorama: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Blickwinkel wie die offiziellen Pistenpläne. Wetter: Quelle MeteoSwiss (Open Data, Lokalprognosen), stündlich neu. Webcams: Jungfraubahnen und Schilthornbahn über Roundshot und Feratel. Aktualisierung alle ~5–10 min per GitHub Actions.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
 
 <script>
@@ -405,31 +408,46 @@ function snow(){
  $("temps").innerHTML=W.length?`<span style="color:var(--mut)">Bergbahn-Wetter:</span>`+W.map(t=>`<span>${esc(t.name)} <b>${t.t}°</b></span>`).join(""):"";
  $("temps").style.display=W.length?"":"none";$("wind").style.display=$("wind").innerHTML?"":"none";
 }
-// ---- Wetter der Jungfraubahnen pro Station (kommt mit data.json), oben am Berg bis unten im Tal
-const WXA={gw:["maennlichen","kleinescheidegg","wengen","grindelwald"],fi:["first","grindelwald"],mu:["schilthorn","muerren","lauterbrunnen"]};
-const COND={SUNSHINE:["☀️","sonnig"],PARTLYCLOUDY:["⛅","teils bewölkt"],CLOUDY:["🌥️","bewölkt"],OVERCAST:["☁️","bedeckt"],FOG:["🌫️","Nebel"],
- RAINDRIZZLE:["🌦️","Nieselregen"],RAIN:["🌧️","Regen"],RAINHEAVY:["🌧️","starker Regen"],FREEZINGRAIN:["🌧️","Eisregen"],SHOWERS:["🌦️","Schauer"],SHOWERSHEAVY:["🌧️","starke Schauer"],
- SNOW:["🌨️","Schnee"],SNOWHEAVY:["❄️","starker Schneefall"],SNOWRAIN:["🌨️","Schneeregen"],SNOWRAINHEAVY:["🌨️","starker Schneeregen"],SNOWRAINSHOWERS:["🌨️","Schneeregenschauer"],
- SNOWSHOWERS:["🌨️","Schneeschauer"],SNOWSHOWERSHEAVY:["❄️","starke Schneeschauer"],THUNDERSTORM:["⛈️","Gewitter"],SEVERETHUNDERSTORM:["⛈️","schweres Gewitter"],WIND:["💨","windig"]};
-const cond=c=>COND[c]||["",""];
-const nm=x=>String(x.name||"").replace(/-/g," "); // "Kleine-Scheidegg" → "Kleine Scheidegg"
+// ---- Wetter: MeteoSwiss-Lokalprognose pro Ort (kommt stündlich mit data.json), oben am Berg bis unten im Tal
+const WXA={gw:["eigergletscher","kleinescheidegg","wengen","grindelwald"],fi:["oberlaeger","grindelwald"],mu:["schilthorn","muerren","lauterbrunnen"]};
+// MeteoSwiss-Wettersymbole: Nummer → offizieller Text (Tag 1–42, Nacht +100) und ein passendes Emoji
+const SYM=["","sonnig","ziemlich sonnig","teilweise sonnig","wechselnd bewölkt","bedeckt","Aufhellungen, einzelne Regenschauer","Aufhellungen, einzelne Regen- oder Schneeschauer","Aufhellungen, einzelne Schneeschauer","bewölkt, einige Regenschauer","bewölkt, einige Regen- oder Schneeschauer","bewölkt, einige Schneeschauer","Aufhellungen, leicht gewitterhaft","Aufhellungen und gewitterhaft","stark bewölkt, schwacher Regen","stark bewölkt, schwacher Schnee oder Regen","stark bewölkt, schwacher Schnee","stark bewölkt, zeitweise Regen","stark bewölkt, zeitweise Schnee oder Regen","stark bewölkt, zeitweise Schnee","stark bewölkt, anhaltender Regen","stark bewölkt, anhaltender Regen oder Schnee","stark bewölkt, anhaltender Schnee","stark bewölkt, leicht gewitterhaft","stark bewölkt, gewitterhaft","stark bewölkt, stark gewitterhaft","hohe Bewölkung","Hochnebel","Nebel","leicht bewölkt, einzelne Regenschauer","leicht bewölkt, leichter Schneefall","teilweise sonnig, einige Schnee- oder Regenschauer","teilweise sonnig, einige Regenschauer","bewölkt, häufige Regenschauer","bewölkt, häufige Schneeschauer","bedeckt und trocken","teilweise sonnig, gewitterhaft","teilweise sonnig, Gewitter und Schneeschauer","bewölkt, Gewitter und häufige Regenschauer","bewölkt, Gewitter und häufige Schneeschauer","stark bewölkt, leicht gewitterhaft","bewölkt, leicht gewitterhaft","stark bewölkt, Gewitter und häufige Schneeschauer"];
+const SYMN={101:"klar",102:"leicht bewölkt",103:"zum Teil bewölkt",131:"leicht bewölkt, einige Schnee- oder Regenschauer",132:"leicht bewölkt, einige Regenschauer",136:"Aufhellungen, gewitterhaft",137:"leicht bewölkt, Gewitter und Schneeschauer"};
+const EMO=[..."x☀🌤⛅🌥☁🌦🌨🌨🌧🌨🌨⛈⛈🌧🌨🌨🌧🌨🌨🌧🌨❄⛈⛈⛈🌤🌫🌫🌦🌨🌨🌦🌧🌨☁⛈⛈⛈⛈⛈⛈⛈"];
+const sym=c=>{if(c==null)return["",""];const b=c%100,n=c>100;
+ const e=n&&b<3?"🌙":n&&(b===3||b===26)?"☁":n&&(b===6||b===29||b===32)?"🌧":EMO[b]||"";
+ return[e?e+"️":"",SYMN[c]||SYM[b]||""]};
 const r0=x=>x==null?"–":Math.round(x);
+const HOUR=36e5,ZF=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Zurich",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"});
+const zh=ms=>{const s=ZF.format(ms);return[s.slice(0,10),+s.slice(11,13)]}; // Schweizer Datum und Stunde
+// gefühlte Temperatur (Windchill), nur bei Kälte und Wind
+const chill=(t,v)=>t==null||v==null||t>10||v<5?null:13.12+.6215*t-11.37*v**.16+.3965*t*v**.16;
 try{localStorage.removeItem("jf-wx")}catch(_){}
-const today=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Zurich"});
 function weather(){
- const W=D?.weather,S=(WXA[cur]||[]).map(id=>[id,W?.st?.[id]]).filter(x=>x[1]);
+ const W=D?.weather,S=W?.src==="MeteoSwiss"?(WXA[cur]||[]).map(id=>W.st?.[id]).filter(Boolean):[];
  if(!S.length){$("wsum").textContent=D?"keine Daten":"lädt …";$("wnow").innerHTML="";$("wdays").innerHTML="";$("wsrc").textContent="";return}
- const top=S[0][1],val=S[S.length-1][1];
- $("wsum").textContent=`${nm(top)} ${r0(top.t)}° ${cond(top.c)[0]} · ${nm(val)} ${r0(val.t)}°`;
- $("wnow").innerHTML=S.map(([id,x])=>{const [ic,tx]=cond(x.c),fe=x.feel!=null&&Math.abs(x.feel-x.t)>=2?` · gefühlt ${r0(x.feel)}°`:"";
-  return `<div class="wn"><div class="nm">${esc(nm(x))}<span>${x.elev} m · ${esc(tx)}${fe}</span></div><div class="wi" aria-hidden="true">${ic}</div><div class="sv"><b>${r0(x.t)}°</b><div>${x.wd!=null?`<span class="arw" style="transform:rotate(${(x.wd+180)%360}deg)">↑</span> `:""}${r0(x.ws)} km/h${x.wg!=null?` (Böen ${r0(x.wg)})`:""}</div></div></div>`}).join("");
- // Vorhersage nur für heute
- const d=today();
- $("wfcs").textContent="heute";
- $("wdays").innerHTML=`<span class="h">Station</span><span></span><span class="h">Min / Max</span><span class="h r">Sonne</span><span class="h r">Niederschl.</span>`+S.map(([id,x])=>{const f=(x.fc||[]).find(q=>q.d===d);if(!f)return"";const [ic,tx]=cond(f.c);
-  return `<span>${esc(nm(x))}</span><span class="ic" title="${esc(tx)}">${ic}</span><span><b>${r0(f.lo)}° / ${r0(f.hi)}°</b> <small style="color:var(--mut)">${esc(tx)}</small></span><span class="r">${f.sun!=null?f.sun.toFixed(0)+" h":"–"}</span><span class="r">${f.pp!=null?f.pp+" %":"–"}</span>`}).join("");
- const ts=top.time?new Date(top.time).toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Zurich"}):"";
- $("wsrc").innerHTML=`Wetter der Jungfraubahnen (jungfrau.ch)${ts?`, Werte von ${ts} Uhr`:""}${W.ok===false?` · <span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:""}`;
+ const t0=Date.parse(W.t0),n=S[0].t.length,now=Date.now();
+ // Stundenwerte gelten für die Stunde vor dem Zeitstempel: i = Stunde, die gerade läuft
+ const i=Math.ceil((now-t0)/HOUR),ok=i>=0&&i<n;
+ const top=S[0],val=S[S.length-1];
+ $("wsum").textContent=ok?`${top.name} ${r0(top.t[i])}° ${sym(top.c[i])[0]} · ${val.name} ${r0(val.t[i])}°`:"veraltet";
+ $("wnow").innerHTML=ok?S.map(x=>{const [ic,tx]=sym(x.c[i]),t=x.t[i],f=chill(t,x.w[i]),fe=f!=null&&f<=t-2?` · gefühlt ${r0(f)}°`:"";
+  return `<div class="wn"><div class="nm">${esc(x.name)}<span>${x.elev} m · ${esc(tx)}${fe}</span></div><div class="wi" aria-hidden="true">${ic}</div><div class="sv"><b>${r0(t)}°</b><div>${r0(x.w[i])} km/h${x.g[i]!=null?` (Böen ${r0(x.g[i])})`:""}</div></div></div>`}).join(""):"";
+ // Vorhersage für einen Tag: heute, nach Liftschluss (ab 16 Uhr) morgen. Stunde k läuft von t0+(k-1)h bis t0+k h.
+ const [today,hNow]=zh(now),tom=zh(now+24*HOUR)[0],day=hNow<16?today:tom;
+ const at=[...Array(n)].map((_,k)=>zh(t0+(k-1)*HOUR)); // Beginn jeder Stunde, Schweizer Zeit
+ const SL=[[9,12],[12,15],[15,18]];
+ $("wfcs").textContent=day===today?"heute":"morgen";
+ $("wdays").innerHTML=`<span class="h">Ort</span>${SL.map(([a,b])=>`<span class="h c">${a}–${b}</span>`).join("")}<span class="h r">Niederschl.</span>`+S.map(x=>{
+  const cells=SL.map(([a,b])=>{const ks=at.map((q,k)=>q[0]===day&&q[1]>=a&&q[1]<b?k:-1).filter(k=>k>=0),tv=ks.map(k=>x.t[k]).filter(v=>v!=null);
+   if(!ks.length)return`<span class="sl"></span>`;
+   const [ic,tx]=sym(x.c[ks[ks.length-1]]),past=t0+ks[ks.length-1]*HOUR<=now;
+   return`<span class="sl${past?" past":""}" title="${esc(tx)}"><span class="ic">${ic}</span><b>${tv.length?r0(tv.reduce((p,q)=>p+q,0)/tv.length):"–"}°</b></span>`}).join("");
+  const rr=at.map((q,k)=>q[0]===day?x.r[k]:null).filter(v=>v!=null),sum=rr.reduce((p,q)=>p+q,0);
+  return`<span>${esc(x.name)}</span>${cells}<span class="r">${rr.length?(sum<.05?"0":sum<10?sum.toFixed(1):Math.round(sum))+" mm":"–"}</span>`}).join("");
+ const run=W.run?new Date(Date.UTC(+W.run.slice(0,4),W.run.slice(4,6)-1,+W.run.slice(6,8),+W.run.slice(8,10))):null;
+ const ts=run?run.toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Zurich"}):"";
+ $("wsrc").innerHTML=`Quelle: MeteoSwiss, Lokalprognose${ts?` von ${ts} Uhr`:""}, Werte für die laufende Stunde${W.ok===false?` · <span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:""}`;
 }
 
 // ---- Webcams: Bilder erst laden, wenn der Abschnitt offen ist
