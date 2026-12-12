@@ -23,7 +23,7 @@ Read this before editing anything. This app is intentionally small, fast, and ze
 
 ## 3. Frontend & UX Rules (`index.html`)
 
-- **Lift status comes first:** The app's primary job is answering "what is open?" — keep the lift list directly below the map and open by default; secondary sections (Weather, Snow, Webcams) stay compact/collapsible with summary headers.
+- **Lift status comes first:** Keep the lift list card directly below the map (collapsed by default, expanding on tap) and secondary sections (Weather, Snow, Webcams) compact/collapsible below it. Keep the map clean without a legend below it, and keep lift labels pinned to fixed map coordinates so they don't jump when panning.
 - **Color & accessibility (WCAG AA in light and dark mode):**
   - **Red is reserved for intermediate pistes.** Closed lifts must be **grey / dashed**, never solid red.
   - **Never rely on color alone** for open/closed/prep status — always pair with a symbol (`✓` / `✕` / `◐`) or text label.
