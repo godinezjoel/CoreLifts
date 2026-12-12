@@ -1,0 +1,17 @@
+{
+  "name": "Jungfrau Lifte",
+  "short_name": "Lifte",
+  "description": "Live-Status aller Bahnen in Grindelwald-Wengen, First und Mürren-Schilthorn, mit Panoramakarte, Wetter, Schnee und Webcams.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1620",
+  "theme_color": "#0b1620",
+  "lang": "de-CH",
+  "icons": [
+    {
+      "src": "assets/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

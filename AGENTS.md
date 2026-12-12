@@ -1,0 +1,48 @@
+# Jungfrau Lifte — Agent & Architecture Guide
+
+Read this before editing anything. This app is intentionally small, fast, and zero-server. Keep it that way.
+
+## 1. Architecture Boundaries
+
+- **No backend server, no database, no bundler/framework** unless the user explicitly asks to migrate.
+- **Static frontend** (`index.html` + `assets/` + `sw.js` + `manifest.json`) deployed to GitHub Pages.
+- **Single build script** (`scripts/update.py`) run by GitHub Actions (`.github/workflows/update.yml`) to produce `site/data.json`.
+- **Offline map generators** (`scripts/geo.py`, `scripts/panorama.py`) run locally on demand only — never in CI, and never add their heavy deps (`numpy`, `pyarrow`, `shapely`, `rasterio`) to `requirements.txt`.
+- **Minimal dependencies:** keep `requirements.txt` as tiny as possible (prefer Python stdlib). Do not add npm packages or build pipelines.
+
+## 2. Data Pipeline Rules (`scripts/update.py` & `.github/workflows/update.yml`)
+
+- **Never wipe good cached data:** Every upstream parser (`lifts`, `slf`, `weather`) must raise an error if it gets empty or structurally broken data, so `main()` preserves the previous `prev.json` snapshot and sets `"ok": false`.
+- **Server-side fetching only:** Never fetch lift, snow, or weather APIs directly from the browser (CORS/rate-limit risk). Only lazy-loaded webcam images hit external hosts from the client.
+- **Respect bandwidth & rate limits:**
+  - MeteoSwiss CSVs are ~33 MB each. Use HTTP byte-range requests (with streaming fallback) and reuse recent runs instead of downloading 130+ MB every hour.
+  - SLF stations update every 30 min — fetch them in parallel and avoid redundant work.
+  - Skip deploying GitHub Pages when the data payload (excluding `fetched`) has not changed.
+- **No undocumented schema guessing:** Verify live API/feed shapes before changing parsers, and keep fixture/unit tests in `tests/` covering edge cases.
+- **Keep `SAVE_PDF` / debug dumps before parsing** so failures still produce artifacts.
+
+## 3. Frontend & UX Rules (`index.html`)
+
+- **Lift status comes first:** The app's primary job is answering "what is open?" — keep the lift list directly below the map and open by default; secondary sections (Weather, Snow, Webcams) stay compact/collapsible with summary headers.
+- **Color & accessibility (WCAG AA in light and dark mode):**
+  - **Red is reserved for intermediate pistes.** Closed lifts must be **grey / dashed**, never solid red.
+  - **Never rely on color alone** for open/closed/prep status — always pair with a symbol (`✓` / `✕` / `◐`) or text label.
+  - **Glove-friendly targets:** Interactive rows and buttons must be at least **44 px** tall.
+  - **Valid semantics:** Put `<button>` inside `<li>` (never `<li role="button">` directly inside `<ul>`). Wrap page content in `<main>`. Always give icon/image links accessible names (`aria-label`).
+  - **Dark-mode contrast:** Verify text contrast ≥ 4.5:1 (e.g., use `#f87171` rather than `#dc2626` for red text on dark backgrounds).
+- **Map gestures & 60fps smoothness:**
+  - Never call `setPointerCapture` in `pointerdown` — defer until drag exceeds 6 px so clicks/taps still reach lift targets.
+  - Attach `pointerup` and `pointercancel` to `window` (not `svg`), ignore non-left mouse clicks (`e.button > 0`), and guard handlers with `if (!VB) return;`.
+  - Do not rebuild the entire `svg.innerHTML` just to highlight/unhighlight a selected lift when toggling attributes/classes suffices.
+- **Offline & mobile reception:**
+  - Use `fetch("data.json", { cache: "no-cache" })` (ETag/304) every 3–5 min, never `cache: "no-store"` with `?t=Date.now()` every 60 s.
+  - Keep `localStorage` data caching + Service Worker shell caching working so dead zones on the lift never show a blank page.
+  - Remember the user's selected area in `localStorage`.
+  - No external render-blocking font CDNs (prefer `system-ui` or self-hosted subsetted fonts).
+- **Security:** Escape every upstream string with `esc()` before inserting into HTML. Never inject unescaped text into `innerHTML`.
+
+## 4. Verification Before Finishing
+
+- Run `python3 -m unittest discover -s tests -v` — all tests must pass using only stdlib + `requirements.txt`.
+- Verify `<script>` syntax in `index.html` with `node`.
+- Keep diffs small and focused; delete dead code and unused JSON/CSS fields instead of leaving them behind.
