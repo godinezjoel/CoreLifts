@@ -11,6 +11,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "site/data.json"
 PREV = os.environ.get("PREV_JSON", "")
 PDF_URL = "https://www.jungfrau.ch/api/live-data/pistendaten/pdf?locale=de"
 SLF = "https://measurement-api.slf.ch/public/api"
+WX_URL = "https://www.jungfrau.ch/api/live-data/weather?locale=de"  # Wetter der Jungfraubahnen pro Station
 UA = {"User-Agent": "jungfrau-lifte (github.com/godinezjoel/jungfrau-lifte)"}
 AREAS = [("gw", "GRINDELWALD-WENGEN"), ("fi", "GRINDELWALD-FIRST"), ("mu", "MÜRREN-SCHILTHORN")]
 CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560)}
@@ -290,6 +291,30 @@ def parse_slf():
     return {"snow": snow, "wind": wind, "manual": manual}
 
 
+def r1(x):
+    return round(x, 1) if isinstance(x, (int, float)) else None
+
+
+def parse_weather(j):
+    """Wetter der Jungfraubahnen: aktuelle Stunde und Tagesprognosen pro Station (Berg und Tal)."""
+    st = {}
+    for s in j:
+        loc, c = s.get("location") or {}, s.get("currentHour") or {}
+        t, w = c.get("temperatureInCelsius") or {}, c.get("wind") or {}
+        fc = [{"d": f.get("date"), "c": f.get("condition"), "lo": r1((f.get("temperatureInCelsius") or {}).get("min")),
+               "hi": r1((f.get("temperatureInCelsius") or {}).get("max")), "sun": r1(f.get("sunHours")),
+               "pp": (f.get("probability") or {}).get("precipitation")} for f in s.get("forecasts") or []]
+        if loc.get("id"):
+            st[loc["id"]] = {"name": loc.get("name"), "elev": loc.get("elevation"), "time": c.get("timestamp"),
+                             "c": c.get("condition"), "t": r1(t.get("value")), "feel": r1(t.get("apparent")),
+                             "ws": w.get("speed"), "wg": w.get("gusts"), "wd": w.get("degree"),
+                             "sn": r1((c.get("snow") or {}).get("nextHour")), "fc": fc}
+    if not st:
+        raise ValueError("keine Wetterstationen")
+    log("weather", len(st), "stations")
+    return {"updated": j[0].get("lastUpdated"), "st": st}
+
+
 def main():
     prev = {}
     if PREV and os.path.exists(PREV):
@@ -313,6 +338,12 @@ def main():
     except Exception as e:
         log("SLF FAIL", repr(e))
         out["slf"] = {**prev.get("slf", {}), "ok": False}
+    try:
+        out["weather"] = parse_weather(get(WX_URL).json())
+        out["weather"]["ok"] = True
+    except Exception as e:
+        log("WEATHER FAIL", repr(e))
+        out["weather"] = {**prev.get("weather", {}), "ok": False}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     log("wrote", OUT, os.path.getsize(OUT), "bytes")

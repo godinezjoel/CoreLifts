@@ -9,7 +9,7 @@ Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwal
   holt die Daten serverseitig, schreibt `data.json` und deployt sie mit `index.html` auf GitHub Pages.
 - **Anlagenstatus:** offizielles Pistendaten-PDF der Jungfraubahnen (`scripts/update.py` liest die Statuspunkte grün/gelb/rot aus).
 - **Schnee/Wind:** SLF Measurement API, automatische IMIS-Stationen (gleiche Messwerte wie WhiteRisk), CC BY 4.0.
-- **Wetter:** [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), vom Handy direkt abgerufen (nicht im Actions-Job, damit das Abruflimit pro Gerät gilt), 30 min zwischengespeichert. Ein Berg- und ein Talpunkt pro Gebiet.
+- **Wetter:** Live-Daten der Jungfraubahnen pro Station (`jungfrau.ch/api/live-data/weather`): aktuelle Werte und Tagesprognose, oben am Berg bis unten im Tal. Holt der Actions-Job mit in `data.json`.
 - **Webcams:** Bilder der Jungfraubahnen und Schilthornbahn über Roundshot (`backend.roundshot.com/cams/<id>/optional`) und Feratel, mit Link zur Originalseite. Werden erst beim Aufklappen geladen.
 - Fällt eine Quelle aus, bleibt der letzte gute Stand stehen und die App zeigt eine Warnung.
 
