@@ -240,7 +240,7 @@ function snow(){
  +man.map(s=>`<div class="sr"><div class="nm">${esc(s.name)}<span>${esc(AREAN[s.area])} · ${s.elev} m · Beobachter</span></div><div></div><div class="sv"><b>${Math.round(s.hs)} cm</b><div>${s.hn!=null?`<span class="up">+${Math.round(s.hn)} neu</span> · `:""}${esc((s.time||"").slice(5,10).split("-").reverse().join("."))}</div></div></div>`).join("")
  ||`<p class="sub">Keine Stationsdaten.</p>`;
  const dir=d=>d==null?"":`<span class="arw" style="transform:rotate(${(d+180)%360}deg)" aria-label="${Math.round(d)}°">↑</span>`;
- $("wind").innerHTML=(S.wind||[]).filter(f).map(w=>`<span>${esc(w.name)} ${w.elev} m: <b>${w.ta!=null?Math.round(w.ta)+"°":""}</b> · ${dir(w.dw)} <b>${w.vw!=null?Math.round(w.vw*3.6):"–"}</b> km/h${w.vmax!=null?` (Böen ${Math.round(w.vmax*3.6)})`:""}</span>`).join("");
+ $("wind").innerHTML=(S.wind||[]).filter(f).map(w=>`<span>${esc(w.name)} ${w.elev} m: <b>${w.ta!=null?Math.round(w.ta)+"°":"–"}</b>${w.vw!=null?` · ${dir(w.dw)} <b>${Math.round(w.vw*3.6)}</b> km/h${w.vmax!=null?` (Böen ${Math.round(w.vmax*3.6)})`:""}`:""}</span>`).join("");
  const W=D?.lifts?.weather||[];
  $("temps").innerHTML=W.length?`<span style="color:var(--mut)">Bergbahn-Wetter:</span>`+W.map(t=>`<span>${esc(t.name)} <b>${t.t}°</b></span>`).join(""):"";
  $("temps").style.display=W.length?"":"none";$("wind").style.display=$("wind").innerHTML?"":"none";
