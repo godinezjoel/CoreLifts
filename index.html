@@ -6,26 +6,26 @@
 <meta name="theme-color" content="#0b1620">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Lifte">
-<title>Jungfrau Lifte</title>
-<meta name="description" content="Welche Bahnen in Grindelwald-Wengen, Grindelwald-First und Mürren-Schilthorn gerade offen sind. Mit Panoramakarte, MeteoSwiss-Wetter, gemessenen Schneehöhen und Webcams.">
-<link rel="canonical" href="https://godinezjoel.github.io/jungfrau-lifte/">
+<meta name="apple-mobile-web-app-title" content="CoreLine">
+<title>CoreLine</title>
+<meta name="description" content="CoreLine: Welche Bahnen in Grindelwald-Wengen, Grindelwald-First und Mürren-Schilthorn gerade offen sind. Mit Panoramakarte, MeteoSwiss-Wetter, Schnee und Webcams.">
+<link rel="canonical" href="https://godinezjoel.github.io/CoreLine/">
 <link rel="manifest" href="manifest.json">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="de_CH">
-<meta property="og:site_name" content="Jungfrau Lifte">
-<meta property="og:title" content="Jungfrau Lifte: Was ist offen?">
+<meta property="og:site_name" content="CoreLine">
+<meta property="og:title" content="CoreLine: Was ist offen?">
 <meta property="og:description" content="Live-Status aller Bahnen in Grindelwald-Wengen, First und Mürren-Schilthorn, mit Wetter, Schnee und Webcams.">
-<meta property="og:url" content="https://godinezjoel.github.io/jungfrau-lifte/">
-<meta property="og:image" content="https://godinezjoel.github.io/jungfrau-lifte/assets/og.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Panorama der Jungfrau-Skiregion mit dem Schriftzug Jungfrau Lifte">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Jungfrau Lifte: Was ist offen?">
+<meta property="og:url" content="https://godinezjoel.github.io/CoreLine/">
+<meta property="og:image" content="https://godinezjoel.github.io/CoreLine/assets/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="CoreLine Logo">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="CoreLine: Was ist offen?">
 <meta name="twitter:description" content="Live-Status aller Bahnen in Grindelwald-Wengen, First und Mürren-Schilthorn, mit Wetter, Schnee und Webcams.">
-<meta name="twitter:image" content="https://godinezjoel.github.io/jungfrau-lifte/assets/og.jpg">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1620'/%3E%3Cpath d='M8 50 26 20l8 12 6-8 16 26z' fill='%23fff'/%3E%3Ccircle cx='46' cy='16' r='6' fill='%2316a34a'/%3E%3C/svg%3E">
+<meta name="twitter:image" content="https://godinezjoel.github.io/CoreLine/assets/icon-512.png">
+<link rel="icon" type="image/png" href="assets/icon-180.png">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b1620);--card:light-dark(#fff,#13212d);--ink:light-dark(#0e1a24,#e8eef3);--mut:light-dark(#50606e,#98aab8);--line:light-dark(#d8e0e6,#22333f);--map:light-dark(#dfe8ee,#0f1d28);--ok:#16a34a;--no:light-dark(#c81e1e,#f87171);--pre:light-dark(#a15c00,#fbbf24);--closed:#64748b;--acc:light-dark(#0a5f8f,#5cc0f5);--black:#0e1a24;--gut:8px;--in:21px;--sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -41,6 +41,8 @@ button{font:inherit;color:inherit}
 
 <style>
 header{display:flex;align-items:center;gap:8px;padding:10px var(--gut) 6px var(--in)}
+header .logo{width:28px;height:28px;flex:none}
+@media(prefers-color-scheme:dark){header .logo{filter:invert(1)}}
 header h1{margin:0;font-size:22px;line-height:1.05;font-weight:700}
 #stamp{color:var(--mut);font-size:12.5px;line-height:1.2;margin-left:auto;text-align:right}
 #stamp.err{color:var(--no);font-weight:600}
@@ -54,7 +56,7 @@ nav .s{display:none}
 nav button b{margin-left:4px;opacity:.75;font-variant-numeric:tabular-nums}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
-<header><h1>Jungfrau Lifte</h1><div id="stamp">lädt …</div><button id="rf" type="button" aria-label="Neu laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
+<header><img class="logo" src="assets/logo.png" alt="" width="28" height="28"><h1>CoreLine</h1><div id="stamp">lädt …</div><button id="rf" type="button" aria-label="Neu laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
 <nav id="tabs" aria-label="Skigebiet">
 <button type="button" data-a="gw" aria-pressed="false"><span class="l">Grindelwald-Wengen</span><span class="s">Wengen</span><b></b></button>
 <button type="button" data-a="fi" aria-pressed="false">First<b></b></button>

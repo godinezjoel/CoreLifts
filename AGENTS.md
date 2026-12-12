@@ -1,4 +1,4 @@
-# Jungfrau Lifte — Agent & Architecture Guide
+# CoreLine — Agent & Architecture Guide
 
 Read this before editing anything. This app is intentionally small, fast, and zero-server. Keep it that way.
 
