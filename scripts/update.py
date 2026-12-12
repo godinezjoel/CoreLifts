@@ -82,16 +82,21 @@ def dots(page):
     return out
 
 
-def lines_of(page):
+def col_of(cols, x):
+    return next((k for k, x0, x1 in cols if x0 <= x < x1), None)
+
+
+def lines_of(page, cols):
     words = page.extract_words(extra_attrs=["fontname", "size"], keep_blank_chars=False, x_tolerance=1.5)
     words = [w for w in words if w["text"] not in "●•⬤"]
     rows = []
     for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+        c = col_of(cols, w["x0"])
         for r in rows:
-            if abs(r["top"] - w["top"]) < 2.5 and w["x0"] - r["x1"] < 12:
+            if r["col"] == c and abs(r["top"] - w["top"]) < 2.5 and w["x0"] - r["x1"] < 12:
                 r["words"].append(w); r["x1"] = w["x1"]; break
         else:
-            rows.append({"top": w["top"], "bottom": w["bottom"], "x0": w["x0"], "x1": w["x1"], "words": [w]})
+            rows.append({"col": c, "top": w["top"], "bottom": w["bottom"], "x0": w["x0"], "x1": w["x1"], "words": [w]})
     for r in rows:
         r["text"] = " ".join(w["text"] for w in r["words"]).translate(HY).strip()
         f = r["words"][0]["fontname"]
@@ -159,7 +164,9 @@ def parse_pdf(b):
             a["fun"] = [int(x) for x in re.findall(r"Fun\s+(\d+)\s*/\s*(\d+)", t)[0]] if re.search(r"Fun\s+\d", t) else None
             a["sled"] = [int(x) for x in re.findall(r"Schlittelwege\s+(\d+)\s*/\s*(\d+)", t)[0]] if re.search(r"Schlittelwege\s+\d", t) else None
             a["valley"] = [int(x) for x in re.findall(r"Talabfahrten\s+(\d+)\s*/\s*(\d+)", t)[0]] if re.search(r"Talabfahrten\s+\d", t) else None
-            a["newsnow"] = num(r"Neuschnee[^\n\d]*?(\d+)\s*CM", t)
+            a["newsnow"] = num(r"Neuschnee\s+seit\s+24\s*h\D*?(\d+)\s*CM", t)
+            if a["newsnow"] is None:
+                a["newsnow"] = num(r"(?:Neuschnee|Fresh)[^\n]*?\b(\d+)\s*CM", t)
             a["snow"] = num(r"(?:Snow height|Schneeh\S*)[^\n\d]*?(\d+)\s*CM", t)
             q = re.search(r"(?:Snow quality|Schneequalit\S*)\s+([^\n]+)", t)
             a["quality"] = q.group(1).strip().title() if q else None
@@ -183,11 +190,10 @@ def parse_pdf(b):
         if not cols:
             log("WARN: keine Spalten auf Seite", pi); continue
         D = dots(page)
-        R = lines_of(page)
+        R = lines_of(page, cols)
         log(f"page {pi}: {len(R)} lines, {len(D)} dots, curves={len(page.curves)} rects={len(page.rects)}")
         for r in sorted(R, key=lambda r: r["top"]):
-            cx = r["x0"]
-            key = next((k for k, x0, x1 in cols if x0 <= cx < x1), None)
+            key = r["col"]
             if not key:
                 continue
             cur, a, txt = current[key], areas[key], r["text"]
