@@ -1,6 +1,6 @@
 # Jungfrau Lifte
 
-Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwald-First** und **Mürren-Schilthorn** offen sind, mit Karte (Zoom mit zwei Fingern), echten Bahn- und Pistenlinien und gemessenen Schneehöhen.
+Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwald-First** und **Mürren-Schilthorn** offen sind, mit Karte (Zoom mit zwei Fingern), echten Bahn- und Pistenlinien, Wetter mit Vorhersage, gemessenen Schneehöhen und Webcams.
 
 **App:** https://godinezjoel.github.io/jungfrau-lifte/ (auf dem iPhone: Teilen → Zum Home-Bildschirm)
 
@@ -9,6 +9,8 @@ Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwal
   holt die Daten serverseitig, schreibt `data.json` und deployt sie mit `index.html` auf GitHub Pages.
 - **Anlagenstatus:** offizielles Pistendaten-PDF der Jungfraubahnen (`scripts/update.py` liest die Statuspunkte grün/gelb/rot aus).
 - **Schnee/Wind:** SLF Measurement API, automatische IMIS-Stationen (gleiche Messwerte wie WhiteRisk), CC BY 4.0.
+- **Wetter:** [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), vom Handy direkt abgerufen (nicht im Actions-Job, damit das Abruflimit pro Gerät gilt), 30 min zwischengespeichert. Ein Berg- und ein Talpunkt pro Gebiet.
+- **Webcams:** Bilder der Jungfraubahnen und Schilthornbahn über Roundshot (`backend.roundshot.com/cams/<id>/optional`) und Feratel, mit Link zur Originalseite. Werden erst beim Aufklappen geladen.
 - Fällt eine Quelle aus, bleibt der letzte gute Stand stehen und die App zeigt eine Warnung.
 
 Hinweis: GitHub-Cronjobs sind "best effort" (oft 5–15 min Verzögerung) und pausieren nach 60 Tagen ohne Commit im Repo.

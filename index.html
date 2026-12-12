@@ -66,7 +66,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span><span><i class="pi" style="background:repeating-linear-gradient(90deg,var(--mut) 0 3px,transparent 3px 6px)"></i>verdeckt/Tunnel</span></div>
 
 <style>
-#areas{display:grid;gap:8px;padding:8px}
+#areas{display:grid;gap:8px;padding:0 8px 8px}
 .ac{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .ah{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;margin:-4px -4px 0;padding:4px;border-radius:6px;-webkit-tap-highlight-color:transparent}
 .ah:focus-visible{outline:2px solid var(--acc)}
@@ -104,16 +104,33 @@ summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-rad
 summary span{color:var(--mut);font-weight:500}
 @media(max-width:380px){.ls{grid-template-columns:minmax(0,1fr)}.kv b{font-size:17px}}
 </style>
-<main id="areas"></main>
 
 <style>
-#snow{margin:0 8px 8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-#snow{margin-top:0;padding-top:10px}
-#snow summary{min-height:32px;flex-wrap:wrap;gap:2px 10px}
-#snow summary h2{margin:0;font-size:19px}
-#snow summary span{font-size:13.5px}
-#snow[open] summary{margin-bottom:4px}
-#snow .sub{font-size:12px;color:var(--mut);margin:0 0 4px}
+.box{margin:0 8px 8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#wx{margin-top:8px}
+.box>summary{min-height:32px;flex-wrap:wrap;gap:2px 10px}
+.box>summary h2{margin:0;font-size:19px}
+.box>summary span{font-size:13.5px}
+.box[open]>summary{margin-bottom:4px}
+.box .sub{font-size:12px;color:var(--mut);margin:0 0 4px}
+.box .sub a{color:var(--mut)}
+.wn{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.wn .nm{font-weight:600;line-height:1.15}.wn .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.wi{font-size:28px;line-height:1}
+.wt{display:flex;flex-wrap:wrap;gap:4px 14px;padding:7px 0 2px;border-top:1px solid var(--line);font-size:14px}
+.wt b{font-family:"Barlow Semi Condensed",sans-serif}.wt span{white-space:nowrap}
+.fc{display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1fr) auto auto;gap:6px 8px;align-items:center;font-size:13.5px}
+.fc .h{font-size:11.5px;color:var(--mut)}
+.fc b{font-family:"Barlow Semi Condensed",sans-serif;font-size:15px}
+.fc .ic{font-size:20px;line-height:1}
+.fc .r{text-align:right;white-space:nowrap}
+.cam{padding:8px 0;border-top:1px solid var(--line)}
+.cam h3{margin:0 0 5px;font-size:15px;display:flex;gap:8px;align-items:baseline}
+.cam h3 a{margin-left:auto;font:500 12.5px Barlow,sans-serif;color:var(--acc)}
+.cam .im{overflow-x:auto;border-radius:8px;background:var(--line);scrollbar-width:thin}
+.cam img{display:block;height:180px;width:auto;min-width:100%;object-fit:cover}
+.cam .off{display:none;padding:20px 10px;color:var(--mut);font-size:13px;text-align:center}
+.cam.err img{display:none}.cam.err .off{display:block}
 .sr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .sr .nm{font-weight:600;line-height:1.15}.sr .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
 .sr svg{width:100%;height:34px;display:block}
@@ -128,14 +145,26 @@ summary span{color:var(--mut);font-weight:500}
 footer{padding:4px 12px 22px;font-size:12px;color:var(--mut)}
 footer a{color:var(--acc)}
 </style>
-<details id="snow">
+<details id="wx" class="box" open>
+<summary><h2>Wetter</h2><span id="wsum"></span></summary>
+<div id="wnow"></div>
+<details id="wfc"><summary>Vorhersage <span id="wfcs"></span></summary><div class="fc" id="wdays"></div></details>
+<p class="sub" id="wsrc"></p>
+</details>
+<details id="snow" class="box">
 <summary><h2>Schnee gemessen</h2><span id="ssum"></span></summary>
 <p class="sub">SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk</p>
 <div id="srows"></div>
 <div class="wr" id="wind"></div>
 <div class="wr" id="temps"></div>
 </details>
-<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Panorama: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Blickwinkel wie die offiziellen Pistenpläne. Aktualisierung alle ~5–10 min per GitHub Actions.
+<details id="cams" class="box">
+<summary><h2>Webcams</h2><span id="csum"></span></summary>
+<div id="clist"></div>
+<p class="sub">Bilder der Jungfraubahnen und Schilthornbahn (Roundshot, Feratel), alle ~10 min neu. Antippen öffnet die Originalseite mit 360°-Ansicht.</p>
+</details>
+<main id="areas"></main>
+<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Panorama: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Blickwinkel wie die offiziellen Pistenpläne. Wetter: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), Vorhersagemodelle, direkt vom Gerät abgerufen. Webcams: Jungfraubahnen und Schilthornbahn über Roundshot und Feratel. Aktualisierung alle ~5–10 min per GitHub Actions.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
 
 <script>
@@ -376,6 +405,67 @@ function snow(){
  $("temps").innerHTML=W.length?`<span style="color:var(--mut)">Bergbahn-Wetter:</span>`+W.map(t=>`<span>${esc(t.name)} <b>${t.t}°</b></span>`).join(""):"";
  $("temps").style.display=W.length?"":"none";$("wind").style.display=$("wind").innerHTML?"":"none";
 }
+// ---- Wetter: Open-Meteo direkt vom Gerät (eigenes Abruflimit pro Gerät), Berg- und Talpunkt pro Gebiet, 30 min Cache
+const WXP=[["Kleine Scheidegg",2061,46.5852,7.9609],["Grindelwald",1034,46.6240,8.0330],["First",2167,46.6599,8.0538],["Schilthorn",2970,46.5573,7.8350],["Mürren",1638,46.5590,7.8925]];
+const WXA={gw:["Kleine Scheidegg","Grindelwald"],fi:["First","Grindelwald"],mu:["Schilthorn","Mürren"]};
+const WMO=c=>c==null?["",""]:c===0?["☀️","sonnig"]:c===1?["🌤️","meist sonnig"]:c===2?["⛅","teils bewölkt"]:c===3?["☁️","bedeckt"]:c<=48?["🌫️","Nebel"]:c<=57?["🌦️","Niesel"]:c<=67?["🌧️","Regen"]:c<=77?["🌨️","Schnee"]:c<=82?["🌦️","Regenschauer"]:c<=86?["🌨️","Schneeschauer"]:["⛈️","Gewitter"];
+const wic=(c,day)=>day===0&&c<=1?"🌙":WMO(c)[0];
+const r0=x=>x==null?"–":Math.round(x);
+let WX=null,WXERR="",wxBusy=false;
+try{WX=JSON.parse(ls("jf-wx")||"null")}catch(_){}
+async function loadWx(force){
+ if(wxBusy||(WX&&Date.now()-WX.t<(force?10:30)*60000))return;
+ wxBusy=true;
+ const q=i=>WXP.map(p=>p[i]).join(",");
+ const url="https://api.open-meteo.com/v1/forecast?latitude="+q(2)+"&longitude="+q(3)+"&elevation="+q(1)
+  +"&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day&hourly=freezing_level_height"
+  +"&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_probability_max,sunshine_duration,wind_gusts_10m_max"
+  +"&timezone=Europe%2FZurich&forecast_days=6";
+ try{
+  const r=await fetch(url),j=await r.json();
+  if(!r.ok||j.error)throw new Error(j.reason||r.status);
+  const a=Array.isArray(j)?j:[j];
+  WX={t:Date.now(),p:Object.fromEntries(WXP.map((p,i)=>[p[0],a[i]]))};WXERR="";
+  ls("jf-wx",JSON.stringify(WX));
+ }catch(e){WXERR=String(e.message||e)}
+ finally{wxBusy=false}
+ weather();
+}
+const DAYN=["So","Mo","Di","Mi","Do","Fr","Sa"];
+const dayLbl=(d,i)=>i===0?"Heute":i===1?"Morgen":DAYN[new Date(d+"T12:00").getDay()]+" "+d.slice(8,10)+".";
+function weather(){
+ const [bn,tn]=WXA[cur],B=WX?.p?.[bn],T=WX?.p?.[tn],P=n=>WXP.find(p=>p[0]===n);
+ const age=WX?Math.round((Date.now()-WX.t)/60000):null;
+ const ago=age==null?"":age<1?"<1 min":age<90?age+" min":age<2880?Math.round(age/60)+" h":Math.round(age/1440)+" Tagen";
+ $("wsrc").innerHTML=(WX?`Stand vor ${ago} · `:"")+(WXERR?`<span style="color:var(--no)">Abruf fehlgeschlagen (${esc(WXERR)})</span> · `:"")+`Vorhersagemodelle über <a href="https://open-meteo.com/">Open-Meteo.com</a>`;
+ if(!B||!T){$("wsum").textContent=WXERR?"nicht verfügbar":"lädt …";$("wnow").innerHTML="";$("wdays").innerHTML="";$("wfcs").textContent="";return}
+ const now=(n,x)=>{const c=x.current||{},[ic,tx]=WMO(c.weather_code);
+  return `<div class="wn"><div class="nm">${esc(n)}<span>${P(n)[1]} m · ${esc(tx)}</span></div><div class="wi" aria-hidden="true">${wic(c.weather_code,c.is_day)}</div><div class="sv"><b>${r0(c.temperature_2m)}°</b><div>${c.wind_direction_10m!=null?`<span class="arw" style="transform:rotate(${(c.wind_direction_10m+180)%360}deg)">↑</span> `:""}${r0(c.wind_speed_10m)} km/h${c.wind_gusts_10m!=null?` (Böen ${r0(c.wind_gusts_10m)})`:""}</div></div></div>`};
+ // Nullgradgrenze zur aktuellen Stunde am Bergpunkt
+ const hk=(B.current?.time||"").slice(0,13),hi=(B.hourly?.time||[]).findIndex(t=>t.slice(0,13)===hk),fl=hi>=0?B.hourly.freezing_level_height[hi]:null;
+ const d=B.daily||{},dt=T.daily||{};
+ $("wsum").textContent=`${bn} ${r0(B.current?.temperature_2m)}° ${wic(B.current?.weather_code,B.current?.is_day)} · ${tn} ${r0(T.current?.temperature_2m)}°`;
+ $("wnow").innerHTML=now(bn,B)+now(tn,T)+`<div class="wt"><span>Heute ${esc(bn)}: <b>${r0(d.temperature_2m_min?.[0])}° / ${r0(d.temperature_2m_max?.[0])}°</b></span><span>Neuschnee <b>${r0(d.snowfall_sum?.[0])} cm</b></span><span>Sonne <b>${d.sunshine_duration?(d.sunshine_duration[0]/3600).toFixed(0):"–"} h</b></span>${fl!=null?`<span>Nullgradgrenze <b>${Math.round(fl/50)*50} m</b></span>`:""}</div>`;
+ const days=d.time||[];
+ $("wfcs").textContent=days.length?`${days.length} Tage`:"";
+ $("wdays").innerHTML=`<span class="h">Tag</span><span></span><span class="h">${esc(bn)}</span><span class="h">${esc(tn)}</span><span class="h r">Schnee</span><span class="h r">Sonne</span>`+days.map((t,i)=>`<span>${dayLbl(t,i)}</span><span class="ic" title="${esc(WMO(d.weather_code[i])[1])}">${WMO(d.weather_code[i])[0]}</span><span><b>${r0(d.temperature_2m_min[i])}°/${r0(d.temperature_2m_max[i])}°</b></span><span>${r0(dt.temperature_2m_min?.[i])}°/${r0(dt.temperature_2m_max?.[i])}°</span><span class="r">${d.snowfall_sum[i]>=0.5?`<b>${r0(d.snowfall_sum[i])}</b> cm`:"–"}</span><span class="r">${d.sunshine_duration?(d.sunshine_duration[i]/3600).toFixed(0)+" h":"–"}</span>`).join("");
+}
+
+// ---- Webcams: Bilder erst laden, wenn der Abschnitt offen ist
+const CAMS={gw:[["Kleine Scheidegg","Lauberhorn","r527f953c3776c0552355d4a154c2b4e8","https://webcams.jungfrau.ch/lauberhorn/#/"],["Männlichen","2222 m","r877919abdb23eb59f63908ab8b300f1f","https://maennlichen.roundshot.com"],["Eigergletscher","2320 m","r486d6b1c471c581a99233dc3e4cc3ab7","https://webcams.jungfrau.ch/eigergletscher/#/"],["Eiger Express","Grindelwald Terminal – Eigergletscher","r8ebf876ae226aa03b0c65b0985e6f60e","https://webcams.jungfrau.ch/top-of-europe-eiger-express/#/"],["Grindelwald Terminal","937 m","r034de41e47b30dde0362b86b42d9fb61","https://webcams.jungfrau.ch/grindelwald-terminal/#/"]],
+ fi:[["First","2167 m","f4235","https://webtvfc.feratel.com/webtv/?cam=4235"],["Schreckfeld","1955 m","rc7f0edeec13d52b6c3cf91485d982548","https://webcams.jungfrau.ch/first-schreckfeld/"]],
+ mu:[["Schilthorn","2970 m","f44003","https://webtvfc.feratel.com/webtv/?cam=44003"],["Birg","2677 m","rd74cd415505930883adc771b527d161b","https://schilthorn.roundshot.com/birg/"],["Allmendhubel","1907 m","reba943ecbd06eaa835c4e5c948741534","https://schilthorn.roundshot.com/allmendhubel/"]]};
+const camSrc=(id,t)=>id[0]==="r"?`https://backend.roundshot.com/cams/${id.slice(1)}/optional?t=${t}`:`https://wtvpict.feratel.com/picture/37/${id.slice(1)}.jpeg?design=noxdesign&t=${t}`;
+let camKey="";
+function cams(){
+ const L=CAMS[cur]||[],t=Math.floor(Date.now()/6e5),k=cur+t;
+ $("csum").textContent=L.length+" Kameras";
+ if(!$("cams").open){$("clist").innerHTML="";camKey="";return}
+ if(k===camKey)return;camKey=k; // nur neu aufbauen bei Gebietswechsel oder neuem 10-min-Bild
+ $("clist").innerHTML=L.map(([n,sub,id,url])=>`<div class="cam"><h3>${esc(n)} <small style="color:var(--mut);font:500 12px Barlow">${esc(sub)}</small><a href="${url}" target="_blank" rel="noopener">360° ↗</a></h3><div class="im"><a href="${url}" target="_blank" rel="noopener"><img alt="Webcam ${esc(n)}" loading="lazy" src="${camSrc(id,t)}" onerror="this.closest('.cam').classList.add('err')"></a><div class="off">Bild gerade nicht verfügbar</div></div></div>`).join("");
+}
+$("cams").addEventListener("toggle",cams);
+
 function tabs(){
  const A=D?.lifts?.areas||{};
  document.querySelectorAll("#tabs button").forEach(b=>{const a=A[b.dataset.a];const x=b.querySelector("b");if(x)x.textContent=a?.lifts?`${a.lifts[0]}/${a.lifts[1]}`:""});
@@ -400,7 +490,7 @@ function setArea(a){
  cur=a;sel=null;tip.textContent="";resetView();
  document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.a===cur));
 }
-function render(){if(!manual&&D){const d=defArea();if(d!==cur)setArea(d)}index();tabs();draw();areas();snow();stamp()}
+function render(){if(!manual&&D){const d=defArea();if(d!==cur)setArea(d)}index();tabs();draw();areas();snow();weather();cams();stamp()}
 // Panoramen mit Linien (aus OpenStreetMap in die Panoramakamera projiziert)
 fetch("assets/pano.json").then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{PANO=g;VBK="";render()});
 
@@ -417,18 +507,19 @@ async function load(){
  }catch(e){if(!D){$("stamp").textContent="offline – keine Daten";$("stamp").className="err"}}
  finally{busy=false;$("rf").classList.remove("spin")}
 }
-$("rf").addEventListener("click",load);
+$("rf").addEventListener("click",()=>{load();loadWx(true)});
 $("tabs").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
  setArea(b.dataset.a);manual=true;
  try{sessionStorage.setItem("jf-area",cur)}catch(_){}
- draw();areas();snow();
+ draw();areas();snow();weather();cams();
 });
 try{localStorage.removeItem("jf-area");const s=sessionStorage.getItem("jf-area");if(s&&AREA[s]){setArea(s);manual=true}}catch(_){}
 try{const c=localStorage.getItem("jf-data");if(c){D=JSON.parse(c);render()}}catch(_){}
 load();
-setInterval(()=>{if(document.visibilityState==="visible")load();else stamp()},60000);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load()});
+weather();cams();loadWx();
+setInterval(()=>{if(document.visibilityState==="visible"){load();loadWx()}else stamp()},60000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){load();loadWx()}});
 }
 </script>
 </body>
