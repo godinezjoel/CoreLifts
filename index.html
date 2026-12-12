@@ -47,25 +47,52 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <style>
 #mapw{position:relative;margin:0 8px;background:var(--map);border-radius:10px;overflow:hidden}
 #map{display:block;width:100%;height:auto;max-height:56vh}
-#map .lift{fill:none;stroke-linecap:round}
-#map .cas{fill:none;stroke:var(--map);stroke-linecap:round;opacity:.85}
-#map .hit{fill:none;stroke:transparent;stroke-width:24;cursor:pointer}
+#pano{position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:#cfdcea}
+#pano::-webkit-scrollbar{display:none}
+#pin{position:relative}
+#pimg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media (prefers-color-scheme:dark){#pimg{filter:brightness(.9) saturate(.95)}}
+#psvg{position:absolute;inset:0;width:100%;height:100%}
+#mapw[data-mode="3d"] #map,#mapw[data-mode="2d"] #pano,#mapw[data-mode="2d"] .zm{display:none}
+.lift,.pist,.cas,.hid,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.cas{stroke:#fff}
+#map .cas{stroke:var(--map);opacity:.85}
+.hid{stroke-dasharray:3 5;opacity:.75}
+.dash{stroke:#fff;stroke-dasharray:5 7}
+.hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
 #map .st{fill:var(--snow);stroke:var(--ink);stroke-width:1.6}
 #map .lb{font-family:"Barlow Semi Condensed",sans-serif;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--map);stroke-width:4px;stroke-linejoin:round}
 #map .pk{fill:var(--ink);opacity:.8}
 #map .pl{font-family:Barlow,sans-serif;font-weight:600;fill:var(--ink);opacity:.85;paint-order:stroke;stroke:var(--map);stroke-width:3.5px;stroke-linejoin:round}
 #map .pl tspan{font-weight:500;fill:var(--mut)}
-#map .slf{fill:var(--acc)}
-#map .slt{font:700 13px "Barlow Semi Condensed",sans-serif;fill:var(--acc);paint-order:stroke;stroke:var(--map);stroke-width:4px}
-#tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px}
+#psvg .st{fill:#fff;stroke:#1d2b45;vector-effect:non-scaling-stroke;stroke-width:2px}
+#psvg .pill{fill:#1d2b45;opacity:.92}
+#psvg .plt{font-family:"Barlow Semi Condensed",sans-serif;font-weight:600;fill:#fff}
+#psvg .pkt{font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;fill:#1d2b45;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+#psvg .pkt tspan{font-weight:500}
+.slf{fill:var(--acc);stroke:#fff;stroke-width:1.5px;vector-effect:non-scaling-stroke}
+#psvg .slf{fill:#0a5f8f}
+.slt{font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;fill:var(--acc);paint-order:stroke;stroke:var(--map);stroke-width:4px}
+#psvg .slt{fill:#0a5f8f;stroke:#fff;stroke-width:3px}
+.mb{position:absolute;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.mb button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font:700 16px "Barlow Semi Condensed",sans-serif;cursor:pointer;box-shadow:0 1px 4px rgb(0 0 0/.18)}
+.mb.l{left:8px}.mb.r{right:8px}
+#tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px;z-index:2}
 #tip.on{display:flex}
-.leg{display:flex;gap:12px;padding:5px 12px 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.leg{display:flex;gap:4px 12px;padding:5px 12px 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.leg span{display:inline-flex;align-items:center;gap:4px}
 .d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .d.o{background:var(--ok)}.d.c{background:var(--no)}.d.p{background:var(--pre)}
 .leg .sq{display:inline-block;width:9px;height:9px;background:var(--acc);transform:rotate(45deg);margin-right:3px}
+.leg .pi{display:inline-block;width:14px;height:3px;border-radius:2px}
 </style>
-<div id="mapw"><svg id="map" role="img" aria-label="Schematische Karte der Bahnen"></svg><div id="tip" role="status"></div></div>
-<div class="leg"><span><i class="d o"></i> offen</span><span><i class="d p"></i> Vorbereitung</span><span><i class="d c"></i> zu</span><span><i class="sq"></i>SLF-Station</span><span>Bahnen schematisch</span></div>
+<div id="mapw" data-mode="3d">
+<div id="pano"><div id="pin"><img id="pimg" alt="" draggable="false"><svg id="psvg" role="img" aria-label="3D-Panorama mit Bahnen"></svg></div></div>
+<svg id="map" role="img" aria-label="Karte der Bahnen"></svg>
+<div class="mb l"><button id="mode" aria-label="Ansicht wechseln">2D</button></div>
+<div class="mb r zm"><button id="zin" aria-label="Vergrössern">+</button><button id="zout" aria-label="Verkleinern">−</button></div>
+<div id="tip" role="status"></div></div>
+<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="sq"></i>SLF-Station</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span></div>
 
 <style>
 #areas{display:grid;gap:8px;padding:8px}
@@ -129,40 +156,29 @@ footer a{color:var(--acc)}
 <div class="wr" id="wind"></div>
 <div class="wr" id="temps"></div>
 </section>
-<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Relief: Terrain Tiles (AWS Open Data; SRTM, EU-DEM u. a.). Aktualisierung alle ~5–10 min per GitHub Actions.
+<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. 3D-Panorama und Relief: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Höhen 1,3-fach überhöht. Aktualisierung alle ~5–10 min per GitHub Actions.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
 
 <script>
 {
-const AREA={gw:{name:"Grindelwald-Wengen",vb:[7.900,46.543,8.040,46.628]},fi:{name:"Grindelwald-First",vb:[7.995,46.615,8.090,46.678]},mu:{name:"Mürren-Schilthorn",vb:[7.822,46.533,7.920,46.598]}};
-const N={LB:[7.909,46.598,"Lauterbrunnen"],WE:[7.921,46.606,"Wengen"],WA:[7.938,46.582,"Wengernalp"],KS:[7.961,46.585,"Kl. Scheidegg"],EG:[7.974,46.575,"Eigergletscher"],JJ:[7.985,46.548,"Jungfraujoch"],GW:[8.034,46.624,"Grindelwald"],GT:[8.018,46.619,"Grund / Terminal"],BR:[8.002,46.604,"Brandegg"],AL:[7.989,46.596,"Alpiglen"],HO:[7.985,46.611,"Holenstein"],MA:[7.941,46.614,"Männlichen"],LH:[7.952,46.592,"Lauberhorn"],BO:[8.048,46.636,"Bort"],SF:[8.061,46.648,"Schreckfeld"],FI:[8.054,46.659,"First"],LO:[8.022,46.645,"Lochsteinen"],BU:[8.004,46.657,"Bussalp"],MU:[7.893,46.559,"Mürren"],GR:[7.907,46.586,"Grütschalp"],AH:[7.882,46.563,"Allmendhubel"],ST:[7.903,46.543,"Stechelberg"],GI:[7.889,46.547,"Gimmelwald"],BI:[7.849,46.556,"Birg"],SC:[7.835,46.558,"Schilthorn"],WI:[7.899,46.572,"Winteregg"]};
-// Geometrie: "bereich|name" -> Pfad (Knoten oder [lon,lat]); r=Bahn (gestrichelt), b=Bus
-const G={
-"gw|lauterbrunnen-kleinescheidegg":[["LB","WE","WA","KS"],"r"],"gw|grindelwald-kleinescheidegg":[["GW","GT","BR","AL","KS"],"r"],"gw|kleinescheidegg-jungfraujoch":[["KS","EG","JJ"],"r"],
-"gw|eigerexpress":[["GT","EG"]],"gw|grindelwaldgrund-holenstein":[["GT","HO"]],"gw|holenstein-männlichen":[["HO","MA"]],"gw|wengen-männlichen":[["WE","MA"]],
-"gw|arven":[[[7.946,46.585],[7.951,46.594]]],"gw|gummi":[[[7.966,46.603],[7.957,46.596]]],"gw|lauberhorn":[["KS","LH"]],"gw|männlichen":[[[7.953,46.606],[7.943,46.612]]],
-"gw|läger":[[[7.960,46.609],[7.946,46.616]]],"gw|innerwengen":[[[7.927,46.601],[7.937,46.595]]],"gw|wixi":[[[7.944,46.579],[7.949,46.589]]],"gw|honegg":[[[7.976,46.598],[7.963,46.596]]],
-"gw|eigernordwand":[[[7.984,46.588],[7.972,46.579]]],"gw|bumps":[[[7.957,46.589],[7.962,46.592]]],"gw|tschuggen":[[[7.966,46.590],[7.972,46.594]]],"gw|wengiboden":[[[7.932,46.590],[7.936,46.586]]],
-"gw|figeler":[[[7.970,46.583],[7.976,46.586]]],"gw|männlichen#2":[[[7.937,46.617],[7.941,46.620]]],
-"fi|grindelwald-bort":[["GW","BO"]],"fi|bort-schreckfeld":[["BO","SF"]],"fi|schreckfeld-first":[["SF","FI"]],"fi|oberjoch":[[[8.061,46.661],[8.076,46.669]]],
-"fi|grindel":[[[8.066,46.651],[8.078,46.660]]],"fi|schilt":[[[8.043,46.645],[8.035,46.654]]],"fi|bärgelegg":[[[8.071,46.646],[8.079,46.651]]],"fi|hohwald":[[[8.053,46.640],[8.059,46.644]]],
-"fi|bodmilift":[[[8.037,46.628],[8.041,46.631]]],"fi|bodmiarena":[[[8.029,46.629],[8.033,46.632]]],"fi|grindelwald-lochsteinen":[["GW","LO"],"b"],"fi|lochsteinen-bussalp":[["LO","BU"],"b"],
-"mu|lauterbrunnen-mürren":[["LB","GR","WI","MU"],"r"],"mu|mürren-allmendhubel":[["MU","AH"],"r"],"mu|stechelberg-gimmelwald":[["ST","GI"]],"mu|mürren-birg":[["GI","MU","BI"]],"mu|birg-schilthorn":[["BI","SC"]],
-"mu|kandahar":[[[7.871,46.549],[7.858,46.553]]],"mu|maulerhubel":[[[7.896,46.575],[7.882,46.580]]],"mu|muttleren":[[[7.879,46.553],[7.866,46.551]]],"mu|allmiboden":[[[7.885,46.556],[7.873,46.559]]],
-"mu|schiltgrat":[[[7.883,46.558],[7.863,46.557]]],"mu|winteregg":[[[7.901,46.569],[7.889,46.574]]],"mu|riggli":[[[7.892,46.566],[7.878,46.568]]],"mu|allmendhubel":[[[7.887,46.560],[7.883,46.565]]],"mu|gimmeln":[[[7.876,46.562],[7.870,46.565]]]};
-const PEAKS=[[8.0053,46.5776,"Eiger",3967],[7.9973,46.5586,"Mönch",4107],[7.9625,46.5368,"Jungfrau",4158],[8.0174,46.6764,"Faulhorn",2681]];
+const AREA={gw:{name:"Grindelwald-Wengen",vb:[7.902,46.543,8.042,46.628]},fi:{name:"Grindelwald-First",vb:[8.010,46.618,8.092,46.680]},mu:{name:"Mürren-Schilthorn",vb:[7.826,46.538,7.918,46.602]}};
+const PEAKS=[[8.0053,46.5776,"Eiger",3967],[7.9973,46.5586,"Mönch",4107],[7.9625,46.5368,"Jungfrau",4158],[8.0174,46.6764,"Faulhorn",2681],[7.835,46.5573,"Schilthorn",2970]];
 // Relief-Hintergrund (scripts/relief.py): Ausschnitt 7.79–8.12 / 46.515–46.695
 const RELIEF=[7.79,46.515,8.12,46.695],DARK=matchMedia("(prefers-color-scheme: dark)");
-const COL={o:"var(--ok)",c:"var(--no)",p:"var(--pre)"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
+const COL={o:"#16a34a",c:"#dc2626",p:"#f59e0b"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
+const PC={easy:"#2f7fe0",intermediate:"#e03131",advanced:"#16181d",freeride:"#f08c00"};
 const AVC={1:"#ccff66",2:"#ffff00",3:"#ff9900",4:"#ff0000",5:"#9a0000"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm=s=>String(s).toLowerCase().replace(/\(.*?\)/g,"").replace(/[–—-]/g,"-").replace(/[^a-zäöü\-]/g,"");
 const K=4000,LAT0=46.68,LON0=7.82,R=1.46;
 const px=([lon,lat])=>[(lon-LON0)*K,(LAT0-lat)*K*R];
-const pt=p=>typeof p==="string"?px(N[p]):px(p);
 const $=id=>document.getElementById(id);
-const svg=$("map"),tip=$("tip");
-let D=null,cur="all",sel=null,ITEMS=[];
+const svg=$("map"),psvg=$("psvg"),pano=$("pano"),pin=$("pin"),pimg=$("pimg"),tip=$("tip"),mapw=$("mapw");
+let D=null,GEO=null,PANO=null,cur="all",sel=null,ITEMS=[],zoom=1,mode="3d";
+try{mode=localStorage.getItem("jf-mode")==="2d"?"2d":"3d"}catch(_){}
+// Art der Bahn aus der Gruppenüberschrift im PDF, damit z. B. Sessel- und Skilift "Männlichen" unterschieden werden
+const kindOf=g=>/standseil/i.test(g)?"rail":/sessel/i.test(g)?"chair":/gondel/i.test(g)?"gondola":/luftseil|seilbahn/i.test(g)?"cable":/lift/i.test(g)?"drag":/bahn/i.test(g)?"rail":"";
+const choose=(c,g)=>c?(c.find(x=>x.k===kindOf(g))||c[0]):null;
 
 function index(){
  ITEMS=[];
@@ -170,33 +186,100 @@ function index(){
  for(const k of Object.keys(AREA)){
   const seen={};
   for(const g of A[k]?.groups||[])for(const it of g.items){
-   let key=k+"|"+norm(it.n);seen[key]=(seen[key]||0)+1;if(seen[key]>1)key+="#"+seen[key];
-   ITEMS.push({a:k,g:g.g,n:it.n,s:it.s,geo:G[key]});
+   const base=k+"|"+norm(it.n);seen[base]=(seen[base]||0)+1;
+   ITEMS.push({a:k,g:g.g,n:it.n,s:it.s,key:base,geo:!!GEO?.lifts?.[base]});
   }
  }
 }
-function draw(){
- const z=cur==="all",lw=z?7:5,fs=z?20:13,r=z?7:5;
- const [rx0,ry0]=px([RELIEF[0],RELIEF[3]]),[rx1,ry1]=px([RELIEF[2],RELIEF[1]]);
- let s=`<image href="assets/relief-${DARK.matches?"dark":"light"}.webp" x="${rx0}" y="${ry0}" width="${rx1-rx0}" height="${ry1-ry0}" preserveAspectRatio="none"/>`;
- const pk=z?1.5:1;
- for(const [lon,lat,n,h] of PEAKS){const [x,y]=px([lon,lat]);s+=`<path class="pk" d="M${x-6*pk} ${y+5*pk}L${x} ${y-5*pk}L${x+6*pk} ${y+5*pk}Z"/><text class="pl" x="${x}" y="${y+19*pk}" text-anchor="middle" style="font-size:${12*pk}px">${n} <tspan>${h}</tspan></text>`}
- const used=new Set();
- ITEMS.forEach((it,i)=>{
-  if(!it.geo)return;
-  const [path,kind]=it.geo;
-  const d=path.map((p,j)=>(j?"L":"M")+pt(p).map(v=>v.toFixed(1)).join(" ")).join("");
-  path.forEach(p=>typeof p==="string"&&used.add(p));
-  const dash=kind==="b"?' stroke-dasharray="2 9"':kind==="r"?' stroke-dasharray="12 5"':"";
-  s+=`<path class="cas" d="${d}" stroke-width="${(sel===i?lw+4:lw)+4}"/><path class="lift" d="${d}" stroke="${COL[it.s]||"var(--mut)"}" stroke-width="${sel===i?lw+4:lw}"${dash}/><path class="hit" data-i="${i}" d="${d}"/>`;
- });
- for(const k of used){const [x,y]=px(N[k]);s+=`<circle class="st" cx="${x}" cy="${y}" r="${r}"/><text class="lb" x="${x+8}" y="${y-7}" style="font-size:${fs}px">${esc(N[k][2])}</text>`}
- for(const st of D?.slf?.snow||[]){if(st.hs==null)continue;const [x,y]=px([st.lon,st.lat]);s+=`<rect class="slf" x="${x-5}" y="${y-5}" width="10" height="10" transform="rotate(45 ${x} ${y})"/><text class="slt" x="${x+9}" y="${y+5}" style="font-size:${z?18:13}px">${Math.round(st.hs)} cm</text>`}
- svg.innerHTML=s;
+// einfache Kollisionsprüfung für Beschriftungen
+function placer(){const B=[];return(x,y,w,h)=>{for(const b of B)if(x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]&&y+h>b[1])return false;B.push([x,y,w,h]);return true}}
+
+function draw(){mapw.dataset.mode=mode;$("mode").textContent=mode==="3d"?"2D":"3D";mode==="3d"?draw3d():draw2d()}
+
+function draw2d(){
+ const z=cur==="all",lw=z?6:4.5,fs=z?19:13,r=z?6:4.5;
  const v=z?[7.822,46.526,8.090,46.680]:AREA[cur].vb;
  const [x0,y0]=px([v[0],v[3]]),[x1,y1]=px([v[2],v[1]]);
  svg.setAttribute("viewBox",`${x0|0} ${y0|0} ${(x1-x0)|0} ${(y1-y0)|0}`);
+ const [rx0,ry0]=px([RELIEF[0],RELIEF[3]]),[rx1,ry1]=px([RELIEF[2],RELIEF[1]]);
+ let s=`<image href="assets/relief-${DARK.matches?"dark":"light"}.webp" x="${rx0}" y="${ry0}" width="${rx1-rx0}" height="${ry1-ry0}" preserveAspectRatio="none"/>`;
+ const d=pts=>pts.map((p,j)=>(j?"L":"M")+px(p).map(n=>n.toFixed(1)).join(" ")).join("");
+ for(const p of GEO?.pistes||[])s+=`<path class="pist" d="${d(p.c)}" style="stroke:${PC[p.d]||PC.intermediate};stroke-width:${z?1.4:1.8}px;opacity:.75"/>`;
+ ITEMS.forEach((it,i)=>{
+  const c=choose(GEO?.lifts?.[it.key],it.g);if(!c)return;
+  const w=sel===i?lw+3:lw,col=COL[it.s]||"#888";
+  for(const p of c.p){const dd=d(p);
+   s+=`<path class="cas" d="${dd}" style="stroke-width:${w+3}px"/><path class="lift" d="${dd}" style="stroke:${col};stroke-width:${w}px"/>${c.k==="rail"?`<path class="dash" d="${dd}" style="stroke-width:${w/3}px"/>`:""}<path class="hit" data-i="${i}" d="${dd}"/>`}
+ });
+ const ok=placer(),sc=(x1-x0)/Math.max(svg.clientWidth||400,1);
+ for(const [lon,lat,n,h] of PEAKS){const [x,y]=px([lon,lat]);const t=`${n} ${h}`;if(!ok(x-t.length*fs*.27,y,t.length*fs*.55,fs*1.3))continue;s+=`<path class="pk" d="M${x-5*sc} ${y+4*sc}L${x} ${y-4*sc}L${x+5*sc} ${y+4*sc}Z"/><text class="pl" x="${x}" y="${y+fs*1.1}" text-anchor="middle" style="font-size:${fs*.85}px">${n} <tspan>${h}</tspan></text>`}
+ for(const [n,lon,lat] of GEO?.stations||[]){const [x,y]=px([lon,lat]);if(x<x0||x>x1||y<y0||y>y1)continue;s+=`<circle class="st" cx="${x}" cy="${y}" r="${r}"/>`;if(ok(x+7,y-fs,n.length*fs*.5,fs))s+=`<text class="lb" x="${x+7}" y="${y-6}" style="font-size:${fs}px">${esc(n)}</text>`}
+ for(const st of D?.slf?.snow||[]){if(st.hs==null)continue;const [x,y]=px([st.lon,st.lat]);s+=`<rect class="slf" x="${x-5}" y="${y-5}" width="10" height="10" transform="rotate(45 ${x} ${y})"/><text class="slt" x="${x+9}" y="${y+5}" style="font-size:${z?17:13}px">${Math.round(st.hs)} cm</text>`}
+ svg.innerHTML=s;
 }
+
+let shown=null;
+function size3d(P){
+ const cw=mapw.clientWidth,ch=Math.min(innerHeight*.62,560);
+ const H=Math.max(ch,cw*P.h/P.w)*zoom;
+ pano.style.height=Math.min(ch,H)+"px";
+ pin.style.height=H+"px";pin.style.width=(H*P.w/P.h)+"px";
+ return P.w/(H*P.w/P.h); // Bildpixel pro CSS-Pixel
+}
+function proj(c,W,H,lon,lat,h){
+ const r=Math.PI/180,E=(lon-c.lon0)*c.mx,N=(lat-c.lat0)*c.my,Ec=(c.lon-c.lon0)*c.mx,Nc=(c.lat-c.lat0)*c.my;
+ const sb=Math.sin(c.bearing*r),cb=Math.cos(c.bearing*r),dx=E-Ec,dy=N-Nc,z=dx*sb+dy*cb,x=dx*cb-dy*sb;
+ if(z<50)return null;
+ const F=W/2/Math.tan(c.fov*r/2),hh=h*c.exag-c.alt-(dx*dx+dy*dy)/(2*c.earth);
+ const u=W/2+F*x/z,v=H*c.horizon-F*hh/z;
+ return u<0||u>W||v<0||v>H?null:[u,v];
+}
+// Linie in sichtbare und verdeckte Abschnitte teilen
+function runs(pts){
+ const out=[];let curr=null;
+ for(const p of pts){if(!curr||curr.v!==p[2]){const prev=curr?.p.at(-1);curr={v:p[2],p:prev?[prev]:[]};out.push(curr)}curr.p.push(p)}
+ return out.filter(r=>r.p.length>1).map(r=>({v:r.v,d:r.p.map((q,j)=>(j?"L":"M")+q[0]+" "+q[1]).join("")}));
+}
+function draw3d(){
+ const P=PANO?.[cur];
+ if(!P){psvg.innerHTML="";return}
+ const first=shown!==cur;
+ if(pimg.getAttribute("src")!==P.img)pimg.src=P.img;
+ const sc=size3d(P);
+ psvg.setAttribute("viewBox",`0 0 ${P.w} ${P.h}`);
+ let s="";
+ for(const p of P.pistes)for(const r of runs(p.p))if(r.v)s+=`<path class="pist" d="${r.d}" style="stroke:${PC[p.d]||PC.intermediate};stroke-width:1.6px;opacity:.85"/>`;
+ const top=[];
+ ITEMS.forEach((it,i)=>{
+  const c=choose(P.lifts[it.key],it.g);if(!c)return;
+  const col=COL[it.s]||"#888",w=sel===i?6:4;
+  for(const part of c.p)for(const r of runs(part)){
+   const t=r.v?`<path class="cas" d="${r.d}" style="stroke-width:${w+3}px"/><path class="lift" d="${r.d}" style="stroke:${col};stroke-width:${w}px"/>${c.k==="rail"?`<path class="dash" d="${r.d}" style="stroke-width:1.4px"/>`:""}`:`<path class="hid" d="${r.d}" style="stroke:${col};stroke-width:2px"/>`;
+   (sel===i?top:[]).push(t);if(sel!==i)s+=t;
+   s+=`<path class="hit" data-i="${i}" d="${r.d}"/>`;
+  }
+ });
+ s+=top.join("");
+ const ok=placer(),fs=12*sc;
+ for(const [n,x,y,h] of P.peaks){const t=`${n} ${h}`,w=t.length*fs*.5;if(!ok(x-w/2,y-fs*1.9,w,fs*1.2))continue;s+=`<text class="pkt" x="${x}" y="${y-fs*.8}" text-anchor="middle" style="font-size:${fs}px">${esc(n)} <tspan>${h}</tspan></text>`}
+ for(const [n,x,y] of P.stations){const w=n.length*fs*.5+fs*.8,h=fs*1.45;let lx=x+fs*.6,ly=y-h-fs*.2;if(!ok(lx,ly,w,h)){lx=x-w-fs*.6;if(!ok(lx,ly,w,h)){s+=`<circle class="st" cx="${x}" cy="${y}" r="${4*sc}"/>`;continue}}
+  s+=`<circle class="st" cx="${x}" cy="${y}" r="${4*sc}"/><rect class="pill" x="${lx}" y="${ly}" width="${w}" height="${h}" rx="${3*sc}"/><text class="plt" x="${lx+fs*.4}" y="${ly+h*.74}" style="font-size:${fs}px">${esc(n)}</text>`}
+ for(const st of D?.slf?.snow||[]){if(st.hs==null)continue;const q=proj(P.cam,P.w,P.h,st.lon,st.lat,st.elev+5);if(!q)continue;const [x,y]=q,a=5*sc;
+  s+=`<rect class="slf" x="${x-a}" y="${y-a}" width="${2*a}" height="${2*a}" transform="rotate(45 ${x} ${y})"/>`;
+  if(ok(x+a*1.6,y-fs*.7,fs*3,fs*1.2))s+=`<text class="slt" x="${x+a*1.6}" y="${y+fs*.35}" style="font-size:${fs*1.05}px">${Math.round(st.hs)} cm</text>`}
+ psvg.innerHTML=s;
+ if(first){shown=cur;pano.scrollLeft=(pano.scrollWidth-pano.clientWidth)/2;pano.scrollTop=(pano.scrollHeight-pano.clientHeight)/2}
+}
+function setZoom(f){
+ const P=PANO?.[cur];if(!P)return;
+ const cx=(pano.scrollLeft+pano.clientWidth/2)/pano.scrollWidth,cy=(pano.scrollTop+pano.clientHeight/2)/pano.scrollHeight;
+ zoom=Math.min(3,Math.max(1,zoom*f));draw3d();
+ pano.scrollLeft=cx*pano.scrollWidth-pano.clientWidth/2;pano.scrollTop=cy*pano.scrollHeight-pano.clientHeight/2;
+}
+$("zin").addEventListener("click",()=>setZoom(1.5));
+$("zout").addEventListener("click",()=>setZoom(1/1.5));
+$("mode").addEventListener("click",()=>{mode=mode==="3d"?"2d":"3d";shown=null;try{localStorage.setItem("jf-mode",mode)}catch(_){}draw()});
+let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(draw,150)});
 function pick(i){
  sel=sel===i?null:i;draw();
  document.querySelectorAll(".ls li[data-i]").forEach(li=>{const on=+li.dataset.i===sel;li.classList.toggle("hl",on);if(on){const d=li.closest("details");if(d&&!d.open){d.open=true;OPEN.add(d.dataset.k);saveOpen()}}});
@@ -205,7 +288,7 @@ function pick(i){
  tip.innerHTML=`<i class="d ${esc(it.s)}"></i><span>${esc(it.n)}</span><span style="margin-left:auto;color:var(--mut);font-weight:500">${esc(it.g)} · ${WORD[it.s]||"?"}</span>`;
  tip.className="on";
 }
-svg.addEventListener("click",e=>{const h=e.target.closest(".hit");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
+for(const el of [svg,psvg])el.addEventListener("click",e=>{const h=e.target.closest(".hit");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
 
 let OPEN=new Set();
 try{OPEN=new Set(JSON.parse(localStorage.getItem("jf-open")||"[]"))}catch(_){}
@@ -272,6 +355,8 @@ function stamp(){
  el.className=ago>45||D.lifts?.ok===false?"err":"";
 }
 function render(){index();tabs();draw();areas();snow();stamp()}
+// Statische Kartendaten (Linien aus OpenStreetMap, vorberechnete Panoramen)
+Promise.all(["assets/geo.json","assets/pano.json"].map(u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null))).then(([g,p])=>{GEO=g;PANO=p;if(!PANO&&mode==="3d")mode="2d";render()});
 
 let busy=false;
 async function load(){
@@ -287,10 +372,10 @@ async function load(){
  finally{busy=false;$("rf").classList.remove("spin")}
 }
 $("rf").addEventListener("click",load);
-DARK.addEventListener?.("change",draw);
+DARK.addEventListener?.("change",()=>mode==="2d"&&draw());
 $("tabs").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
- cur=b.dataset.a;sel=null;tip.className="";
+ cur=b.dataset.a;sel=null;tip.className="";zoom=1;shown=null;
  document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b));
  try{localStorage.setItem("jf-area",cur)}catch(_){}
  draw();areas();snow();
