@@ -144,12 +144,26 @@ summary span{color:var(--mut);font-weight:500}
 .fc .ic{font-size:18px;line-height:1}
 .fc .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cam{padding:8px 0;border-top:1px solid var(--line)}
-.cam h3{margin:0 0 5px;font-size:15px;display:flex;gap:8px;align-items:center}
-.cam h3 a{margin-left:auto;font:500 13px var(--sans);color:var(--acc);padding:6px 8px;margin-right:-8px;border-radius:6px}
-.cam .im{overflow-x:auto;border-radius:8px;background:var(--line);scrollbar-width:thin}
-.cam img{display:block;height:180px;width:auto;min-width:100%;object-fit:cover}
+.cam h3{margin:0 0 5px;font-size:15px;display:flex;gap:8px;align-items:baseline}
+.cam h3 small{color:var(--mut);font:500 12px var(--sans)}
+.cam h3 .ct{margin-left:auto;font:500 12px var(--sans);color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cam .im{display:block;width:100%;padding:0;border:0;overflow:hidden;border-radius:8px;background:var(--line);cursor:pointer;position:relative}
+.cam img{display:block;height:180px;width:100%;object-fit:cover}
 .cam .off{display:none;padding:20px 10px;color:var(--ink);font-size:13px;text-align:center}
 .cam.err img{display:none}.cam.err .off{display:block}
+#camv{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff;overflow:hidden}
+#camv::backdrop{background:#000}
+#camv .bar{position:fixed;inset:0 0 auto 0;z-index:2;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 14px 16px;background:linear-gradient(rgba(0,0,0,.72),transparent);pointer-events:none}
+#camv .bar>*{pointer-events:auto}
+#camv .meta{margin-right:auto;line-height:1.2}
+#camv .meta strong{display:block;font-size:16px}
+#camv .meta span{font-size:12.5px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+#camv .x{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.55);color:#fff;font-size:20px;cursor:pointer;display:grid;place-items:center}
+#cvs{width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;background-color:#000;background-repeat:repeat-x;background-position:0 50%;display:grid;place-items:center}
+#cvs.drag{cursor:grabbing}
+#cvs img.flat{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+#cvh{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.62);color:#e2e8f0;font-size:12.5px;pointer-events:none;transition:opacity .3s}
+#cvh.hide{opacity:0}
 .sr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .sr .nm{font-weight:600;line-height:1.15}.sr .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
 .sv{text-align:right;line-height:1.1}
@@ -173,8 +187,13 @@ footer a{color:var(--acc)}
 <details id="cams" class="box">
 <summary><h2>Webcams</h2><span id="csum"></span></summary>
 <div id="clist"></div>
-<p class="sub">Bilder der Jungfraubahnen und Schilthornbahn (Roundshot, Feratel), alle ~10 min neu. Antippen öffnet die Originalseite mit 360°-Ansicht.</p>
+<p class="sub">Antippen für Vollbild / 360°-Ansicht.</p>
 </details>
+<dialog id="camv" aria-label="Webcam-Ansicht">
+<div class="bar"><div class="meta"><strong id="cvn"></strong><span id="cvt"></span></div><button type="button" class="x" id="cvx" aria-label="Schliessen">✕</button></div>
+<div id="cvs"></div>
+<div id="cvh">← 360° ziehen · Zoomen →</div>
+</dialog>
 </main>
 <footer>Anlagenstatus: Live-Daten der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Panorama: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Blickwinkel wie die offiziellen Pistenpläne. Wetter: Quelle MeteoSwiss (Open Data, Lokalprognosen). Webcams: Jungfraubahnen und Schilthornbahn über Roundshot und Feratel. Aktualisierung alle ~5–10 min per GitHub Actions.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
@@ -456,20 +475,104 @@ function weather(){
  $("wsrc").innerHTML=`Quelle: MeteoSwiss, Lokalprognose${ts?` von ${ts} Uhr`:""}, Werte für die laufende Stunde${W.ok===false?` · <span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:""}`;
 }
 
-// ---- Webcams: Bilder erst laden, wenn der Abschnitt offen ist
-const CAMS={gw:[["Kleine Scheidegg","Lauberhorn","r527f953c3776c0552355d4a154c2b4e8","https://webcams.jungfrau.ch/lauberhorn/#/"],["Männlichen","2222 m","r877919abdb23eb59f63908ab8b300f1f","https://maennlichen.roundshot.com"],["Eigergletscher","2320 m","r486d6b1c471c581a99233dc3e4cc3ab7","https://webcams.jungfrau.ch/eigergletscher/#/"],["Eiger Express","Grindelwald Terminal – Eigergletscher","r8ebf876ae226aa03b0c65b0985e6f60e","https://webcams.jungfrau.ch/top-of-europe-eiger-express/#/"],["Grindelwald Terminal","937 m","r034de41e47b30dde0362b86b42d9fb61","https://webcams.jungfrau.ch/grindelwald-terminal/#/"]],
- fi:[["First","2167 m","f4235","https://webtvfc.feratel.com/webtv/?cam=4235"],["Schreckfeld","1955 m","rc7f0edeec13d52b6c3cf91485d982548","https://webcams.jungfrau.ch/first-schreckfeld/"]],
- mu:[["Schilthorn","2970 m","f44003","https://webtvfc.feratel.com/webtv/?cam=44003"],["Birg","2677 m","rd74cd415505930883adc771b527d161b","https://schilthorn.roundshot.com/birg/"],["Allmendhubel","1907 m","reba943ecbd06eaa835c4e5c948741534","https://schilthorn.roundshot.com/allmendhubel/"]]};
-const camSrc=(id,t)=>id[0]==="r"?`https://backend.roundshot.com/cams/${id.slice(1)}/optional?t=${t}`:`https://wtvpict.feratel.com/picture/37/${id.slice(1)}.jpeg?design=noxdesign&t=${t}`;
-let camKey="";
+// ---- Webcams: Bilder erst laden, wenn der Abschnitt offen ist; Zeitstempel aus Last-Modified, Vollbild-360°-Viewer
+const CAMS={gw:[["Kleine Scheidegg","Lauberhorn","r527f953c3776c0552355d4a154c2b4e8"],["Männlichen","2222 m","r877919abdb23eb59f63908ab8b300f1f"],["Eigergletscher","2320 m","r486d6b1c471c581a99233dc3e4cc3ab7"],["Eiger Express","Grindelwald Terminal – Eigergletscher","r8ebf876ae226aa03b0c65b0985e6f60e"],["Grindelwald Terminal","937 m","r034de41e47b30dde0362b86b42d9fb61"]],
+ fi:[["First","2167 m","f4235"],["Schreckfeld","1955 m","rc7f0edeec13d52b6c3cf91485d982548"]],
+ mu:[["Schilthorn","2970 m","f44003"],["Birg","2677 m","rd74cd415505930883adc771b527d161b"],["Allmendhubel","1907 m","reba943ecbd06eaa835c4e5c948741534"]]};
+const camSrc=(id,t,hi)=>id[0]==="r"?`https://backend.roundshot.com/cams/${id.slice(1)}/${hi?"default":"optional"}?t=${t}`:`https://wtvpict.feratel.com/picture/37/${id.slice(1)}.jpeg?design=noxdesign&t=${t}`;
+const fmtCamTime=lm=>{
+ if(!lm)return"";
+ const d=new Date(lm);if(isNaN(d))return"";
+ const hm=d.toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Zurich"});
+ if(zh(d.getTime())[0]===zh(Date.now())[0])return hm;
+ const dd=d.toLocaleDateString("de-CH",{day:"2-digit",month:"2-digit",timeZone:"Europe/Zurich"});
+ return `${dd} ${hm}`;
+};
+let camKey="",camTimes={};
 function cams(){
  const L=CAMS[cur]||[],t=Math.floor(Date.now()/6e5),k=cur+t;
  $("csum").textContent=String(L.length);
  if(!$("cams").open){$("clist").innerHTML="";camKey="";return}
  if(k===camKey)return;camKey=k;
- $("clist").innerHTML=L.map(([n,sub,id,url])=>`<div class="cam"><h3>${esc(n)} <small style="color:var(--mut);font:500 12px var(--sans)">${esc(sub)}</small><a href="${url}" target="_blank" rel="noopener">360° ↗</a></h3><div class="im"><a href="${url}" target="_blank" rel="noopener" aria-label="Webcam ${esc(n)}, 360°-Ansicht"><img alt="Webcam ${esc(n)}" loading="lazy" src="${camSrc(id,t)}" onerror="this.closest('.cam').classList.add('err')"></a><div class="off">Bild gerade nicht verfügbar</div></div></div>`).join("");
+ $("clist").innerHTML=L.map(([n,sub,id],idx)=>{
+  const src=camSrc(id,t,false),ts=camTimes[id]||"";
+  return `<div class="cam"><h3>${esc(n)} <small>${esc(sub)}</small><span class="ct" data-ct="${esc(id)}">${esc(ts)}</span></h3><button type="button" class="im" data-cam="${idx}" aria-label="Webcam ${esc(n)} in Vollbild öffnen"><img alt="Webcam ${esc(n)}" loading="lazy" src="${src}" onerror="this.closest('.cam').classList.add('err')"><div class="off">Bild gerade nicht verfügbar</div></button></div>`;
+ }).join("");
+ L.forEach(([,,id])=>{
+  fetch(camSrc(id,t,false),{method:"HEAD"}).then(r=>{
+   const ts=fmtCamTime(r.headers.get("last-modified"));if(!ts)return;
+   camTimes[id]=ts;
+   const el=document.querySelector(`[data-ct="${id}"]`);if(el)el.textContent=ts;
+  }).catch(()=>{});
+ });
 }
 $("cams").addEventListener("toggle",cams);
+
+// ---- Vollbild / 360°-Webcam-Viewer
+const camv=$("camv"),cvs=$("cvs"),cvh=$("cvh");
+let cv={on:false,pano:false,x:0,y:0,z:1,pts:new Map(),g0:null};
+function cvApply(){
+ if(!cv.pano)return;
+ const maxY=Math.max(0,(cv.z-1)*cvs.clientHeight/2);
+ cv.y=Math.min(maxY,Math.max(-maxY,cv.y));
+ cvs.style.backgroundSize=`auto ${(cv.z*100).toFixed(1)}%`;
+ cvs.style.backgroundPosition=`${cv.x.toFixed(1)}px calc(50% + ${cv.y.toFixed(1)}px)`;
+}
+function openCam(idx){
+ const item=(CAMS[cur]||[])[idx];if(!item)return;
+ const [n,sub,id]=item,t=Math.floor(Date.now()/6e5),isPano=id[0]==="r";
+ const src=camSrc(id,t,true);
+ $("cvn").textContent=n;
+ $("cvt").textContent=[sub,camTimes[id]?`Stand ${camTimes[id]}`:""].filter(Boolean).join(" · ");
+ cv={on:true,pano:isPano,x:0,y:0,z:1,pts:new Map(),g0:null};
+ cvh.classList.toggle("hide",!isPano);
+ if(isPano){
+  cvs.innerHTML="";cvs.style.backgroundImage=`url("${src}")`;cvApply();
+ }else{
+  cvs.style.backgroundImage="none";cvs.innerHTML=`<img class="flat" src="${src}" alt="Webcam ${esc(n)}">`;
+ }
+ camv.showModal();
+ if(!camTimes[id])fetch(src,{method:"HEAD"}).then(r=>{
+  const ts=fmtCamTime(r.headers.get("last-modified"));if(!ts)return;
+  camTimes[id]=ts;
+  if(cv.on)$("cvt").textContent=[sub,`Stand ${ts}`].filter(Boolean).join(" · ");
+ }).catch(()=>{});
+}
+$("clist").addEventListener("click",e=>{const b=e.target.closest("button[data-cam]");if(b)openCam(+b.dataset.cam)});
+$("cvx").addEventListener("click",()=>camv.close());
+camv.addEventListener("close",()=>{cv.on=false;cv.pts.clear();cvs.classList.remove("drag")});
+const cvGest=()=>{
+ const ps=[...cv.pts.values()];
+ const mx=ps.reduce((a,p)=>a+p.x,0)/ps.length,my=ps.reduce((a,p)=>a+p.y,0)/ps.length;
+ const dist=ps.length>1?Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y):0;
+ return{mx,my,dist,n:ps.length};
+};
+cvs.addEventListener("pointerdown",e=>{
+ if(!cv.pano||e.button>0)return;
+ cv.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ cv.g0={...cvGest(),x:cv.x,y:cv.y,z:cv.z};
+ cvs.classList.add("drag");cvh.classList.add("hide");
+});
+cvs.addEventListener("pointermove",e=>{
+ if(!cv.pano||!cv.pts.has(e.pointerId))return;
+ cv.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ const g=cvGest();if(!cv.g0||g.n!==cv.g0.n){cv.g0={...g,x:cv.x,y:cv.y,z:cv.z};return}
+ cv.x=cv.g0.x+(g.mx-cv.g0.mx);
+ cv.y=cv.g0.y+(g.my-cv.g0.my);
+ if(g.n>1&&cv.g0.dist>0)cv.z=Math.min(3,Math.max(1,cv.g0.z*(g.dist/cv.g0.dist)));
+ cvApply();
+});
+const cvUp=e=>{
+ if(!cv.pts.delete(e.pointerId))return;
+ cv.g0=cv.pts.size?{...cvGest(),x:cv.x,y:cv.y,z:cv.z}:null;
+ if(!cv.pts.size)cvs.classList.remove("drag");
+};
+addEventListener("pointerup",cvUp);addEventListener("pointercancel",cvUp);
+cvs.addEventListener("wheel",e=>{
+ if(!cv.pano)return;e.preventDefault();
+ cv.z=Math.min(3,Math.max(1,cv.z*Math.exp(-e.deltaY/300)));
+ cvh.classList.add("hide");cvApply();
+},{passive:false});
 
 function tabs(){
  const A=D?.lifts?.areas||{};

@@ -1,4 +1,4 @@
-const CACHE = "jf-v3";
+const CACHE = "jf-v4";
 const SHELL = ["./", "./index.html", "./manifest.json", "./assets/icon-180.png"];
 
 self.addEventListener("install", e => {
