@@ -147,7 +147,7 @@ def parse_pdf(b):
     pdf = pdfplumber.open(io.BytesIO(b))
     log("PDF pages", len(pdf.pages))
     p0 = pdf.pages[0]
-    t0 = p0.extract_text().translate(HY)
+    t0 = (p0.extract_text() or "").translate(HY)
     m = re.search(r"Aktualisierung:\s*(\d{1,2}\.\d{1,2}\.\d{4}),?\s*(\d{1,2}:\d{2})?", t0)
     stamp = f"{m.group(1)} {m.group(2) or ''}".strip() if m else None
     log("stamp", stamp)
@@ -173,16 +173,13 @@ def parse_pdf(b):
     if cb:
         cols, ytop = cb
         for key, x0, x1 in cols:
-            t = p0.crop((x0, ytop, x1, p0.height)).extract_text().translate(HY)
+            t = (p0.crop((x0, ytop, x1, p0.height)).extract_text() or "").translate(HY)
             a = areas[key]
             pairs = re.findall(r"(\d+)\s*/\s*(\d+)\s*(km)?", t)
             km = next((p for p in pairs if p[2]), None)
             rest = [p for p in pairs if not p[2]]
             a["km"] = [int(km[0]), int(km[1])] if km else None
             a["lifts"] = [int(rest[0][0]), int(rest[0][1])] if rest else None
-            a["fun"] = [int(x) for x in re.findall(r"Fun\s+(\d+)\s*/\s*(\d+)", t)[0]] if re.search(r"Fun\s+\d", t) else None
-            a["sled"] = [int(x) for x in re.findall(r"Schlittelwege\s+(\d+)\s*/\s*(\d+)", t)[0]] if re.search(r"Schlittelwege\s+\d", t) else None
-            a["valley"] = [int(x) for x in re.findall(r"Talabfahrten\s+(\d+)\s*/\s*(\d+)", t)[0]] if re.search(r"Talabfahrten\s+\d", t) else None
             a["newsnow"] = num(r"Neuschnee\s+seit\s+24\s*h\D*?(\d+)\s*CM", t)
             if a["newsnow"] is None:
                 a["newsnow"] = num(r"(?:Neuschnee|Fresh)[^\n]*?\b(\d+)\s*CM", t)
@@ -239,6 +236,8 @@ def parse_pdf(b):
     for k, a in areas.items():
         n = sum(len(g["items"]) for g in a["groups"])
         log(k, "lifts parsed", n, "sections", {s: len(v) for s, v in a["sections"].items()})
+    if sum(len(g["items"]) for a in areas.values() for g in a["groups"]) == 0:
+        raise ValueError("keine Anlagen im PDF gefunden")
     return {"stamp": stamp, "weather": weather, "areas": areas}
 
 
@@ -276,10 +275,7 @@ def parse_slf():
                 "hs": round(vals[-1]) if vals else None,
                 "d24": round(vals[-1] - vals[0]) if len(vals) > 1 else None,
                 "hn": dd[-1]["HN_1D"] if dd else None,
-                "hnPrev": dd[-2]["HN_1D"] if len(dd) > 1 else None,
-                "hsDaily": [[d["measure_date"][:10], d["HS"]] for d in dd],
                 "series": [None if h is None else round(h, 1) for h in hs],
-                "tss": last.get("TSS_30MIN_MEAN"),
             })
             snow.append(base)
         else:
@@ -306,6 +302,8 @@ def parse_slf():
     log("SLF snow", [(s["code"], s["hs"], s["hn"]) for s in snow])
     log("SLF wind", [(s["code"], s["vw"]) for s in wind])
     log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual])
+    if not snow and not wind:
+        raise ValueError("keine SLF-Stationsdaten")
     return {"snow": snow, "wind": wind, "manual": manual}
 
 
@@ -315,10 +313,19 @@ def ms_url(run, p):
 
 def ms_latest_run(now):
     """Neuester stündlicher Lauf, für den schon alle benötigten Dateien da sind."""
+    def ok(url):
+        for i in range(2):
+            try:
+                return requests.head(url, headers=UA, timeout=20).status_code == 200
+            except requests.RequestException as e:
+                log("retry head", url, e)
+                if i == 0:
+                    time.sleep(1)
+        return False
     h = now.replace(minute=0, second=0, microsecond=0)
     for k in range(6):
         run = (h - dt.timedelta(hours=k)).strftime("%Y%m%d%H%M")
-        if all(requests.head(ms_url(run, p), headers=UA, timeout=20).status_code == 200 for p in MS_HOURLY.values()):
+        if all(ok(ms_url(run, p)) for p in MS_HOURLY.values()):
             return run
     raise RuntimeError("kein MeteoSwiss-Lauf gefunden")
 
@@ -391,10 +398,10 @@ def main():
     out = {"fetched": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
     try:
         r = get(PDF_URL)
-        out["lifts"] = parse_pdf(r.content)
-        out["lifts"]["ok"] = True
         if os.environ.get("SAVE_PDF"):
             open(os.environ["SAVE_PDF"], "wb").write(r.content)
+        out["lifts"] = parse_pdf(r.content)
+        out["lifts"]["ok"] = True
     except Exception as e:
         log("PDF FAIL", repr(e))
         out["lifts"] = {**prev.get("lifts", {}), "ok": False}
