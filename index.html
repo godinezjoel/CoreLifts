@@ -8,14 +8,31 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lifte">
 <title>Jungfrau Lifte</title>
+<meta name="description" content="Welche Bahnen in Grindelwald-Wengen, Grindelwald-First und Mürren-Schilthorn gerade offen sind. Mit Panoramakarte, MeteoSwiss-Wetter, gemessenen Schneehöhen und Webcams.">
+<link rel="canonical" href="https://godinezjoel.github.io/jungfrau-lifte/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_CH">
+<meta property="og:site_name" content="Jungfrau Lifte">
+<meta property="og:title" content="Jungfrau Lifte: Was ist offen?">
+<meta property="og:description" content="Live-Status aller Bahnen in Grindelwald-Wengen, First und Mürren-Schilthorn, mit Wetter, Schnee und Webcams.">
+<meta property="og:url" content="https://godinezjoel.github.io/jungfrau-lifte/">
+<meta property="og:image" content="https://godinezjoel.github.io/jungfrau-lifte/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Panorama der Jungfrau-Skiregion mit dem Schriftzug Jungfrau Lifte">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Jungfrau Lifte: Was ist offen?">
+<meta name="twitter:description" content="Live-Status aller Bahnen in Grindelwald-Wengen, First und Mürren-Schilthorn, mit Wetter, Schnee und Webcams.">
+<meta name="twitter:image" content="https://godinezjoel.github.io/jungfrau-lifte/assets/og.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1620'/%3E%3Cpath d='M8 50 26 20l8 12 6-8 16 26z' fill='%23fff'/%3E%3Ccircle cx='46' cy='16' r='6' fill='%2316a34a'/%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b1620'/%3E%3Cpath d='M8 50 26 20l8 12 6-8 16 26z' fill='%23fff'/%3E%3Ccircle cx='46' cy='16' r='6' fill='%2316a34a'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b1620);--card:light-dark(#fff,#13212d);--ink:light-dark(#0e1a24,#e8eef3);--mut:light-dark(#5b6b78,#8ea0ae);--line:light-dark(#d8e0e6,#22333f);--map:light-dark(#dfe8ee,#0f1d28);--snow:light-dark(#fff,#1a2b38);--ok:#16a34a;--no:#dc2626;--pre:#f59e0b;--acc:light-dark(#0a5f8f,#5cc0f5)}
+:root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b1620);--card:light-dark(#fff,#13212d);--ink:light-dark(#0e1a24,#e8eef3);--mut:light-dark(#5b6b78,#8ea0ae);--line:light-dark(#d8e0e6,#22333f);--map:light-dark(#dfe8ee,#0f1d28);--snow:light-dark(#fff,#1a2b38);--ok:#16a34a;--no:#dc2626;--pre:#f59e0b;--acc:light-dark(#0a5f8f,#5cc0f5);--gray:#7b8b98;--black:#0e1a24;--gut:8px;--in:21px}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body{hanging-punctuation:first}
 h1,h2,h3,.n{font-family:"Barlow Semi Condensed",Barlow,sans-serif}
 button{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -24,37 +41,39 @@ button{font:inherit;color:inherit}
 <body>
 
 <style>
-header{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
+header{display:flex;align-items:center;gap:8px;padding:10px var(--gut) 6px var(--in)}
 header h1{margin:0;font-size:24px;line-height:1.05;font-weight:700}
 #stamp{color:var(--mut);font-size:12.5px;line-height:1.2;margin-left:auto;text-align:right}
 #stamp.err{color:var(--no)}
 #rf{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;display:grid;place-items:center}
 #rf.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
-nav{display:flex;gap:4px;padding:0 8px 6px;overflow-x:auto;scrollbar-width:none}
-nav button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 12px;height:36px;font-weight:600;font-size:14px;cursor:pointer}
+nav{display:flex;gap:4px;padding:0 var(--gut) 6px}
+nav button{flex:1 1 auto;white-space:nowrap;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 12px;height:36px;font-weight:600;font-size:14px;cursor:pointer}
 nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+nav .s{display:none}
+@media(max-width:480px){nav .l{display:none}nav .s{display:inline}}
 nav button b{font-family:"Barlow Semi Condensed";margin-left:4px;opacity:.75}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 <header><h1>Jungfrau Lifte</h1><div id="stamp">lädt …</div><button id="rf" aria-label="Neu laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
 <nav id="tabs" aria-label="Skigebiet">
-<button data-a="gw" aria-pressed="false">Grindelwald-Wengen<b></b></button>
+<button data-a="gw" aria-pressed="false"><span class="l">Grindelwald-Wengen</span><span class="s">Wengen</span><b></b></button>
 <button data-a="fi" aria-pressed="false">First<b></b></button>
-<button data-a="mu" aria-pressed="true">Mürren-Schilthorn<b></b></button>
+<button data-a="mu" aria-pressed="true"><span class="l">Mürren-Schilthorn</span><span class="s">Mürren</span><b></b></button>
 </nav>
 
 <style>
-#mapw{position:relative;margin:0 8px;background:#e6edf5;border-radius:10px;overflow:hidden}
-#map{display:block;width:100%;height:min(calc(100vw - 16px),72vh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+#mapw{position:relative;margin:0 var(--gut);background:var(--map);border-radius:10px;overflow:hidden}
+#map{display:block;width:100%;height:min(calc(100vw - 16px),72vh);height:min(calc(100vw - 16px),72svh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 #map.drag{cursor:grabbing}
 .lift,.pist,.cas,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .cas{stroke:#fff;opacity:.9}
 .dash{stroke:#fff;stroke-dasharray:5 7}
 .hid{fill:none;stroke-linecap:round;stroke-dasharray:2 5;vector-effect:non-scaling-stroke;opacity:.9}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
-.lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.92}.lbl text{fill:#0e1a24;font-family:Barlow,system-ui,sans-serif;font-weight:600}
+.lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.92}.lbl text{fill:var(--black);font-family:Barlow,system-ui,sans-serif;font-weight:600}
 #tip{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.leg{display:flex;gap:4px 12px;padding:5px 12px 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.leg{display:flex;gap:4px 12px;padding:5px var(--in) 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
 .leg span{display:inline-flex;align-items:center;gap:4px}
 .d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .d.o{background:var(--ok)}.d.c{background:var(--no)}.d.p{background:var(--pre)}
@@ -63,7 +82,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <div id="mapw">
 <svg id="map" role="img" aria-label="Karte der Bahnen, mit zwei Fingern zoomen"></svg>
 <div id="tip" role="status"></div></div>
-<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span><span><i class="pi" style="background:repeating-linear-gradient(90deg,var(--mut) 0 3px,transparent 3px 6px)"></i>verdeckt/Tunnel</span></div>
+<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:var(--black);outline:1px solid var(--line)"></i>schwer</span><span><i class="pi" style="background:repeating-linear-gradient(90deg,var(--mut) 0 3px,transparent 3px 6px)"></i>verdeckt/Tunnel</span></div>
 
 <style>
 #areas{display:grid;gap:8px;padding:0 8px 8px}
@@ -86,14 +105,17 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .kv b{display:block;font:700 19px "Barlow Semi Condensed",sans-serif;white-space:nowrap}
 .kv b small{font-size:13px;color:var(--mut)}
 .kv span{font-size:12px;color:var(--mut)}
-.av{display:inline-block;min-width:22px;padding:0 5px;border-radius:4px;color:#111;text-align:center}
+.av{display:inline-block;min-width:22px;padding:0 5px;border-radius:4px;color:var(--black);text-align:center}
 .note{font-size:13px;color:var(--mut);margin:8px 0 0;border-left:3px solid var(--acc);padding-left:8px}
 .grp{margin-top:6px}
 .grp h3{margin:0 0 2px;font-size:14px;color:var(--mut);font-weight:600}
 .ls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin:0;padding:0;list-style:none}
-.ls li{display:flex;align-items:center;gap:7px;padding:3px 2px;font-size:14.5px;border-radius:4px;line-height:1.2}
+.ls li{display:flex;align-items:center;gap:7px;padding:3px 6px;margin:0 -6px;font-size:14.5px;border-radius:4px;line-height:1.2}
 .ls li[data-i]{cursor:pointer}
+.ls li[data-i]:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .ls li.c{color:var(--mut)}
+.ls .st{margin-left:auto;padding-left:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.ls li.c .st{color:var(--no)}.ls li.p .st{color:light-dark(#a15c00,var(--pre))}
 .ls li.hl{background:color-mix(in srgb,var(--acc) 20%,transparent)}
 details{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
 summary{cursor:pointer;font-weight:600;font-size:14px;min-height:40px;display:flex;align-items:center;gap:6px;list-style:none}
@@ -145,7 +167,7 @@ summary span{color:var(--mut);font-weight:500}
 .wr b{font-family:"Barlow Semi Condensed",sans-serif}
 .wr span{white-space:nowrap}
 .arw{display:inline-block;font-weight:700}
-footer{padding:4px 12px 22px;font-size:12px;color:var(--mut)}
+footer{padding:4px var(--in) 22px;font-size:12px;color:var(--mut)}
 footer a{color:var(--acc)}
 </style>
 <details id="wx" class="box" open>
@@ -174,7 +196,7 @@ footer a{color:var(--acc)}
 {
 const AREA={gw:{name:"Grindelwald-Wengen"},fi:{name:"Grindelwald-First"},mu:{name:"Mürren-Schilthorn"}};
 const COL={o:"#16a34a",c:"#dc2626",p:"#f59e0b"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
-const PC={easy:"#2f7fe0",intermediate:"#e03131",advanced:"#16181d",freeride:"#f08c00"};
+const PC={easy:"#2f7fe0",intermediate:"#e03131",advanced:"#0e1a24",freeride:"#f08c00"};
 const AVC={1:"#ccff66",2:"#ffff00",3:"#ff9900",4:"#ff0000",5:"#9a0000"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm=s=>String(s).toLowerCase().replace(/\(.*?\)/g,"").replace(/[–—-]/g,"-").replace(/[^a-zäöü\-]/g,"");
@@ -240,7 +262,7 @@ function labels(s){
   return null;
  };
  const tag=(i,it,[x,y],text,w,on)=>{
-  const x0=x-w/2,col=COL[it.s]||"#888";
+  const x0=x-w/2,col=COL[it.s]||"#7b8b98";
   return `<g class="lbl" data-i="${i}"><rect x="${x0.toFixed(1)}" y="${(y-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(4*s).toFixed(1)}"${on?` style="stroke:${col};stroke-width:${(2*s).toFixed(1)};opacity:1"`:""}/><circle cx="${(x0+9*s).toFixed(1)}" cy="${y.toFixed(1)}" r="${(3.5*s).toFixed(1)}" fill="${col}"/><text x="${(x0+16*s).toFixed(1)}" y="${(y+FS*.36*s).toFixed(1)}" font-size="${(FS*s).toFixed(1)}">${esc(text)}</text></g>`;
  };
  let selTag="";
@@ -278,7 +300,7 @@ function draw(){
  const top=[];
  ITEMS.forEach((it,i)=>{
   const c=geoOf(it);if(!c)return;
-  const w=sel===i?lw+1.5:lw,col=COL[it.s]||"#888";
+  const w=sel===i?lw+1.5:lw,col=COL[it.s]||"#7b8b98";
   let t="";
   for(const part of c.p){
    const vis=runs(part,1),hid=it.a===cur?runs(part,0):"";
@@ -341,7 +363,7 @@ function focusLift(i){
 }
 function pick(i,zoomTo){
  sel=sel===i?null:i;if(sel!==null&&zoomTo)focusLift(sel);draw();
- document.querySelectorAll(".ls li[data-i]").forEach(li=>li.classList.toggle("hl",+li.dataset.i===sel));
+ document.querySelectorAll(".ls li[data-i]").forEach(li=>{li.classList.toggle("hl",+li.dataset.i===sel);li.setAttribute("aria-pressed",+li.dataset.i===sel)});
  const it=ITEMS[sel];tip.textContent=sel===null?"":`${it.n}, ${it.g}, ${WORD[it.s]||"?"}`;
 }
 svg.addEventListener("click",e=>{if(moved)return;const h=e.target.closest("[data-i]");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
@@ -349,6 +371,7 @@ svg.addEventListener("click",e=>{if(moved)return;const h=e.target.closest("[data
 // aufgeklappte Gebietskarten merken (Standard: zu)
 let OPENC=new Set();
 try{OPENC=new Set(JSON.parse(ls("jf-cards")||"[]"))}catch(_){}
+const stw=s=>s==="c"?`<span class="st">zu</span>`:s==="p"?`<span class="st">Vorbereitung</span>`:"";
 const fr=(v)=>v?`${v[0]}<small>/${v[1]}</small>`:"–";
 function areas(){
  const A=D?.lifts?.areas||{};
@@ -365,8 +388,8 @@ function areas(){
   <div class="bar"><i style="width:${lifts[1]?(lifts[0]/lifts[1]*100).toFixed(0):0}%"></i></div>
   <div class="body"><div class="kv"><div><b>${fr(a.km)}</b><span>Pisten-km</span></div><div><b>${a.snow??"–"} cm</b><span>Schnee (Bahn)</span></div><div><b>${a.newsnow??"–"} cm</b><span>Neu 24 h</span></div><div><b>${a.aval?`<span class="av" style="background:${AVC[a.aval]}">${a.aval}</span>`:"–"}</b><span>Lawinenstufe</span></div></div>
   ${a.info?`<p class="note">${esc(a.info)}</p>`:""}
-  ${groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>`<li class="${esc(it.s)}${sel===i?" hl":""}"${geoOf(it)?` data-i="${i}"`:""}><i class="d ${esc(it.s)}"></i>${esc(it.n)}</li>`).join("")}</ul></div>`).join("")}
-  ${secs.map(([sn,list])=>`<details><summary>${esc(sn)} <span>${list.filter(x=>x.s==="o").length}/${list.length} offen</span></summary><ul class="ls">${list.slice().sort((x,y)=>ord[x.s]-ord[y.s]).map(x=>`<li class="${esc(x.s)}"><i class="d ${esc(x.s)}"></i>${esc(x.n)}</li>`).join("")}</ul></details>`).join("")}
+  ${groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>`<li class="${esc(it.s)}${sel===i?" hl":""}"${geoOf(it)?` data-i="${i}" tabindex="0" role="button" aria-pressed="${sel===i}"`:""}><i class="d ${esc(it.s)}"></i>${esc(it.n)}${stw(it.s)}</li>`).join("")}</ul></div>`).join("")}
+  ${secs.map(([sn,list])=>`<details><summary>${esc(sn)} <span>${list.filter(x=>x.s==="o").length}/${list.length} offen</span></summary><ul class="ls">${list.slice().sort((x,y)=>ord[x.s]-ord[y.s]).map(x=>`<li class="${esc(x.s)}"><i class="d ${esc(x.s)}"></i>${esc(x.n)}${stw(x.s)}</li>`).join("")}</ul></details>`).join("")}
   </div></section>`}).join("");
 }
 function toggleCard(ah){
@@ -380,7 +403,9 @@ $("areas").addEventListener("click",e=>{
  if(sel!==+li.dataset.i)pick(+li.dataset.i,true);else pick(+li.dataset.i);
  $("mapw").scrollIntoView({behavior:"smooth",block:"start"});
 });
-$("areas").addEventListener("keydown",e=>{const ah=e.target.closest(".ah");if(ah&&(e.key==="Enter"||e.key===" ")){e.preventDefault();toggleCard(ah)}});
+$("areas").addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;
+ const ah=e.target.closest(".ah");if(ah){e.preventDefault();toggleCard(ah);return}
+ const li=e.target.closest("li[data-i]");if(li){e.preventDefault();pick(+li.dataset.i,sel!==+li.dataset.i)}});
 
 function spark(ser){
  const v=(ser||[]).map((h,i)=>[i,h]).filter(p=>p[1]!=null);
@@ -474,7 +499,7 @@ function stamp(){
  if(!D){el.textContent="keine Daten";el.className="err";return}
  const ago=Math.round((Date.now()-new Date(D.fetched))/60000);
  const lift=D.lifts?.stamp?D.lifts.stamp.replace(/^(\d+\.\d+)\.\d{4}/,"$1."):"–";
- el.innerHTML=`Lifte ${esc(lift)}${D.lifts?.ok===false?" ⚠︎":""}<br>geholt vor ${ago<1?"<1":ago} min`;
+ el.innerHTML=`Lifte ${esc(lift)}${D.lifts?.ok===false?" · Abruf fehlgeschlagen":""}<br>${ago>45?"veraltet, ":""}geholt vor ${ago<1?"<1":ago} min`;
  el.className=ago>45||D.lifts?.ok===false?"err":"";
 }
 // Standardgebiet: First, sobald First offen hat (gilt weiter, solange First in den letzten 21 Tagen offen war,
