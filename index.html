@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1620">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lifte">
+<title>Jungfrau Lifte</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1620'/%3E%3Cpath d='M8 50 26 20l8 12 6-8 16 26z' fill='%23fff'/%3E%3Ccircle cx='46' cy='16' r='6' fill='%2316a34a'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b1620'/%3E%3Cpath d='M8 50 26 20l8 12 6-8 16 26z' fill='%23fff'/%3E%3Ccircle cx='46' cy='16' r='6' fill='%2316a34a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b1620);--card:light-dark(#fff,#13212d);--ink:light-dark(#0e1a24,#e8eef3);--mut:light-dark(#5b6b78,#8ea0ae);--line:light-dark(#d8e0e6,#22333f);--map:light-dark(#dfe8ee,#0f1d28);--snow:light-dark(#fff,#1a2b38);--ok:#16a34a;--no:#dc2626;--pre:#f59e0b;--acc:light-dark(#0a5f8f,#5cc0f5)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,h3,.n{font-family:"Barlow Semi Condensed",Barlow,sans-serif}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
+header h1{margin:0;font-size:24px;line-height:1.05;font-weight:700}
+#stamp{color:var(--mut);font-size:12.5px;line-height:1.2;margin-left:auto;text-align:right}
+#stamp.err{color:var(--no)}
+#rf{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;display:grid;place-items:center}
+#rf.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+nav{display:flex;gap:4px;padding:0 8px 6px;overflow-x:auto;scrollbar-width:none}
+nav button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 12px;height:36px;font-weight:600;font-size:14px;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+nav button b{font-family:"Barlow Semi Condensed";margin-left:4px;opacity:.75}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+<header><h1>Jungfrau Lifte</h1><div id="stamp">lädt …</div><button id="rf" aria-label="Neu laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
+<nav id="tabs" aria-label="Skigebiet">
+<button data-a="all" aria-pressed="true">Alle</button>
+<button data-a="gw" aria-pressed="false">Grindelwald-Wengen<b></b></button>
+<button data-a="fi" aria-pressed="false">First<b></b></button>
+<button data-a="mu" aria-pressed="false">Mürren-Schilthorn<b></b></button>
+</nav>
+
+<style>
+#mapw{position:relative;margin:0 8px;background:var(--map);border-radius:10px;overflow:hidden}
+#map{display:block;width:100%;height:auto;max-height:56vh}
+#map .lift{fill:none;stroke-linecap:round}
+#map .hit{fill:none;stroke:transparent;stroke-width:24;cursor:pointer}
+#map .st{fill:var(--snow);stroke:var(--ink);stroke-width:1.6}
+#map .lb{font-family:"Barlow Semi Condensed",sans-serif;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--map);stroke-width:4px;stroke-linejoin:round}
+#map .pk{fill:var(--mut);opacity:.4}
+#map .pl{font:500 12px Barlow,sans-serif;fill:var(--mut)}
+#map .ar{font:700 22px "Barlow Semi Condensed",sans-serif;fill:var(--mut);opacity:.75}
+#map .slf{fill:var(--acc)}
+#map .slt{font:700 13px "Barlow Semi Condensed",sans-serif;fill:var(--acc);paint-order:stroke;stroke:var(--map);stroke-width:4px}
+#tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px}
+#tip.on{display:flex}
+.leg{display:flex;gap:12px;padding:5px 12px 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.d.o{background:var(--ok)}.d.c{background:var(--no)}.d.p{background:var(--pre)}
+.leg .sq{display:inline-block;width:9px;height:9px;background:var(--acc);transform:rotate(45deg);margin-right:3px}
+</style>
+<div id="mapw"><svg id="map" role="img" aria-label="Schematische Karte der Bahnen"></svg><div id="tip" role="status"></div></div>
+<div class="leg"><span><i class="d o"></i> offen</span><span><i class="d p"></i> Vorbereitung</span><span><i class="d c"></i> zu</span><span><i class="sq"></i>SLF-Station</span><span>Karte schematisch</span></div>
+
+<style>
+#areas{display:grid;gap:8px;padding:8px}
+@media(min-width:900px){#areas.multi{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ac{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ah{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ah h2{margin:0;font-size:21px;line-height:1.1}
+.ah h2 small{display:block;font:500 12px Barlow;color:var(--mut)}
+.big{font:700 30px/1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.big small{font-size:16px;color:var(--mut);font-weight:600}
+.bar{height:6px;background:var(--line);border-radius:3px;margin:6px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px}
+.kv div{line-height:1.15}
+.kv b{display:block;font:700 19px "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.kv b small{font-size:13px;color:var(--mut)}
+.kv span{font-size:12px;color:var(--mut)}
+.av{display:inline-block;min-width:22px;padding:0 5px;border-radius:4px;color:#111;text-align:center}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0;border-left:3px solid var(--acc);padding-left:8px}
+.grp{margin-top:8px}
+.grp h3{margin:0 0 2px;font-size:14px;color:var(--mut);font-weight:600}
+.ls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin:0;padding:0;list-style:none}
+.ls li{display:flex;align-items:center;gap:7px;padding:3px 2px;font-size:14.5px;border-radius:4px;line-height:1.2}
+.ls li[data-i]{cursor:pointer}
+.ls li.c{color:var(--mut)}
+.ls li.hl{background:color-mix(in srgb,var(--acc) 20%,transparent)}
+details{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px;display:flex;align-items:center;gap:6px}
+summary span{color:var(--mut);font-weight:500}
+@media(max-width:380px){.ls{grid-template-columns:minmax(0,1fr)}.kv b{font-size:17px}}
+</style>
+<main id="areas"></main>
+
+<style>
+#snow{margin:0 8px 8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#snow h2{margin:0;font-size:19px}
+#snow .sub{font-size:12px;color:var(--mut);margin:0 0 4px}
+.sr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.sr .nm{font-weight:600;line-height:1.15}.sr .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.sr svg{width:100%;height:34px;display:block}
+.sv{text-align:right;line-height:1.05}
+.sv b{font:700 24px "Barlow Semi Condensed",sans-serif}
+.sv div{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.sv .up{color:var(--acc);font-weight:600}
+.wr{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line);font-size:14px}
+.wr b{font-family:"Barlow Semi Condensed",sans-serif}
+.wr span{white-space:nowrap}
+.arw{display:inline-block;font-weight:700}
+footer{padding:4px 12px 22px;font-size:12px;color:var(--mut)}
+footer a{color:var(--acc)}
+</style>
+<section id="snow">
+<h2>Schnee gemessen</h2>
+<p class="sub">SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk</p>
+<div id="srows"></div>
+<div class="wr" id="wind"></div>
+<div class="wr" id="temps"></div>
+</section>
+<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Aktualisierung alle ~5–10 min per GitHub Actions.
+<br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
+
+<script>
+{
+const AREA={gw:{name:"Grindelwald-Wengen",vb:[7.895,46.535,8.045,46.630]},fi:{name:"Grindelwald-First",vb:[7.995,46.615,8.090,46.678]},mu:{name:"Mürren-Schilthorn",vb:[7.822,46.533,7.920,46.598]}};
+const N={LB:[7.909,46.598,"Lauterbrunnen"],WE:[7.921,46.606,"Wengen"],WA:[7.938,46.582,"Wengernalp"],KS:[7.961,46.585,"Kl. Scheidegg"],EG:[7.974,46.575,"Eigergletscher"],JJ:[7.985,46.548,"Jungfraujoch"],GW:[8.034,46.624,"Grindelwald"],GT:[8.018,46.619,"Grund / Terminal"],BR:[8.002,46.604,"Brandegg"],AL:[7.989,46.596,"Alpiglen"],HO:[7.985,46.611,"Holenstein"],MA:[7.941,46.614,"Männlichen"],LH:[7.952,46.592,"Lauberhorn"],BO:[8.048,46.636,"Bort"],SF:[8.061,46.648,"Schreckfeld"],FI:[8.054,46.659,"First"],LO:[8.022,46.645,"Lochsteinen"],BU:[8.004,46.657,"Bussalp"],MU:[7.893,46.559,"Mürren"],GR:[7.907,46.586,"Grütschalp"],AH:[7.882,46.563,"Allmendhubel"],ST:[7.903,46.543,"Stechelberg"],GI:[7.889,46.547,"Gimmelwald"],BI:[7.849,46.556,"Birg"],SC:[7.835,46.558,"Schilthorn"],WI:[7.899,46.572,"Winteregg"]};
+// Geometrie: "bereich|name" -> Pfad (Knoten oder [lon,lat]); r=Bahn (gestrichelt), b=Bus
+const G={
+"gw|lauterbrunnen-kleinescheidegg":[["LB","WE","WA","KS"],"r"],"gw|grindelwald-kleinescheidegg":[["GW","GT","BR","AL","KS"],"r"],"gw|kleinescheidegg-jungfraujoch":[["KS","EG","JJ"],"r"],
+"gw|eigerexpress":[["GT","EG"]],"gw|grindelwaldgrund-holenstein":[["GT","HO"]],"gw|holenstein-männlichen":[["HO","MA"]],"gw|wengen-männlichen":[["WE","MA"]],
+"gw|arven":[[[7.946,46.585],[7.951,46.594]]],"gw|gummi":[[[7.966,46.603],[7.957,46.596]]],"gw|lauberhorn":[["KS","LH"]],"gw|männlichen":[[[7.953,46.606],[7.943,46.612]]],
+"gw|läger":[[[7.960,46.609],[7.946,46.616]]],"gw|innerwengen":[[[7.927,46.601],[7.937,46.595]]],"gw|wixi":[[[7.944,46.579],[7.949,46.589]]],"gw|honegg":[[[7.976,46.598],[7.963,46.596]]],
+"gw|eigernordwand":[[[7.984,46.588],[7.972,46.579]]],"gw|bumps":[[[7.957,46.589],[7.962,46.592]]],"gw|tschuggen":[[[7.966,46.590],[7.972,46.594]]],"gw|wengiboden":[[[7.932,46.590],[7.936,46.586]]],
+"gw|figeler":[[[7.970,46.583],[7.976,46.586]]],"gw|männlichen#2":[[[7.937,46.617],[7.941,46.620]]],
+"fi|grindelwald-bort":[["GW","BO"]],"fi|bort-schreckfeld":[["BO","SF"]],"fi|schreckfeld-first":[["SF","FI"]],"fi|oberjoch":[[[8.061,46.661],[8.076,46.669]]],
+"fi|grindel":[[[8.066,46.651],[8.078,46.660]]],"fi|schilt":[[[8.043,46.645],[8.035,46.654]]],"fi|bärgelegg":[[[8.071,46.646],[8.079,46.651]]],"fi|hohwald":[[[8.053,46.640],[8.059,46.644]]],
+"fi|bodmilift":[[[8.037,46.628],[8.041,46.631]]],"fi|bodmiarena":[[[8.029,46.629],[8.033,46.632]]],"fi|grindelwald-lochsteinen":[["GW","LO"],"b"],"fi|lochsteinen-bussalp":[["LO","BU"],"b"],
+"mu|lauterbrunnen-mürren":[["LB","GR","WI","MU"],"r"],"mu|mürren-allmendhubel":[["MU","AH"],"r"],"mu|stechelberg-gimmelwald":[["ST","GI"]],"mu|mürren-birg":[["GI","MU","BI"]],"mu|birg-schilthorn":[["BI","SC"]],
+"mu|kandahar":[[[7.871,46.549],[7.858,46.553]]],"mu|maulerhubel":[[[7.896,46.575],[7.882,46.580]]],"mu|muttleren":[[[7.879,46.553],[7.866,46.551]]],"mu|allmiboden":[[[7.885,46.556],[7.873,46.559]]],
+"mu|schiltgrat":[[[7.883,46.558],[7.863,46.557]]],"mu|winteregg":[[[7.901,46.569],[7.889,46.574]]],"mu|riggli":[[[7.892,46.566],[7.878,46.568]]],"mu|allmendhubel":[[[7.887,46.560],[7.883,46.565]]],"mu|gimmeln":[[[7.876,46.562],[7.870,46.565]]]};
+const PEAKS=[[8.005,46.577,"Eiger"],[7.997,46.558,"Mönch"],[7.962,46.537,"Jungfrau"],[8.019,46.660,"Faulhorn"]];
+const COL={o:"var(--ok)",c:"var(--no)",p:"var(--pre)"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
+const AVC={1:"#ccff66",2:"#ffff00",3:"#ff9900",4:"#ff0000",5:"#9a0000"};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s).toLowerCase().replace(/\(.*?\)/g,"").replace(/[–—-]/g,"-").replace(/[^a-zäöü\-]/g,"");
+const K=4000,LAT0=46.68,LON0=7.82,R=1.46;
+const px=([lon,lat])=>[(lon-LON0)*K,(LAT0-lat)*K*R];
+const pt=p=>typeof p==="string"?px(N[p]):px(p);
+const $=id=>document.getElementById(id);
+const svg=$("map"),tip=$("tip");
+let D=null,cur="all",sel=null,ITEMS=[];
+
+function index(){
+ ITEMS=[];
+ const A=D?.lifts?.areas||{};
+ for(const k of Object.keys(AREA)){
+  const seen={};
+  for(const g of A[k]?.groups||[])for(const it of g.items){
+   let key=k+"|"+norm(it.n);seen[key]=(seen[key]||0)+1;if(seen[key]>1)key+="#"+seen[key];
+   ITEMS.push({a:k,g:g.g,n:it.n,s:it.s,geo:G[key]});
+  }
+ }
+}
+function draw(){
+ const z=cur==="all",lw=z?7:5,fs=z?20:13,r=z?7:5;
+ let s="";
+ for(const [lon,lat,n] of PEAKS){const [x,y]=px([lon,lat]);s+=`<path class="pk" d="M${x-16} ${y+12}L${x} ${y-14}L${x+16} ${y+12}Z"/><text class="pl" x="${x}" y="${y+26}" text-anchor="middle">${n}</text>`}
+ if(z)for(const a of Object.values(AREA)){const [x,y]=px([a.vb[0],a.vb[3]]);s+=`<text class="ar" x="${x+10}" y="${y+24}">${a.name.toUpperCase()}</text>`}
+ const used=new Set();
+ ITEMS.forEach((it,i)=>{
+  if(!it.geo)return;
+  const [path,kind]=it.geo;
+  const d=path.map((p,j)=>(j?"L":"M")+pt(p).map(v=>v.toFixed(1)).join(" ")).join("");
+  path.forEach(p=>typeof p==="string"&&used.add(p));
+  const dash=kind==="b"?' stroke-dasharray="2 9"':kind==="r"?' stroke-dasharray="12 5"':"";
+  s+=`<path class="lift" d="${d}" stroke="${COL[it.s]||"var(--mut)"}" stroke-width="${sel===i?lw+4:lw}"${dash}/><path class="hit" data-i="${i}" d="${d}"/>`;
+ });
+ for(const k of used){const [x,y]=px(N[k]);s+=`<circle class="st" cx="${x}" cy="${y}" r="${r}"/><text class="lb" x="${x+8}" y="${y-7}" style="font-size:${fs}px">${esc(N[k][2])}</text>`}
+ for(const st of D?.slf?.snow||[]){if(st.hs==null)continue;const [x,y]=px([st.lon,st.lat]);s+=`<rect class="slf" x="${x-5}" y="${y-5}" width="10" height="10" transform="rotate(45 ${x} ${y})"/><text class="slt" x="${x+9}" y="${y+5}" style="font-size:${z?18:13}px">${Math.round(st.hs)} cm</text>`}
+ svg.innerHTML=s;
+ const v=z?[7.822,46.533,8.090,46.678]:AREA[cur].vb;
+ const [x0,y0]=px([v[0],v[3]]),[x1,y1]=px([v[2],v[1]]);
+ svg.setAttribute("viewBox",`${x0|0} ${y0|0} ${(x1-x0)|0} ${(y1-y0)|0}`);
+}
+function pick(i){
+ sel=sel===i?null:i;draw();
+ document.querySelectorAll(".ls li[data-i]").forEach(li=>li.classList.toggle("hl",+li.dataset.i===sel));
+ if(sel===null){tip.className="";return}
+ const it=ITEMS[sel];
+ tip.innerHTML=`<i class="d ${esc(it.s)}"></i><span>${esc(it.n)}</span><span style="margin-left:auto;color:var(--mut);font-weight:500">${esc(it.g)} · ${WORD[it.s]||"?"}</span>`;
+ tip.className="on";
+}
+svg.addEventListener("click",e=>{const h=e.target.closest(".hit");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
+
+const fr=(v)=>v?`${v[0]}<small>/${v[1]}</small>`:"–";
+function areas(){
+ const A=D?.lifts?.areas||{};
+ const keys=cur==="all"?Object.keys(AREA):[cur];
+ $("areas").className=keys.length>1?"multi":"";
+ const ord={o:0,p:1,c:2};
+ $("areas").innerHTML=keys.map(k=>{
+  const a=A[k]||{};
+  const its=ITEMS.map((it,i)=>[it,i]).filter(([it])=>it.a===k);
+  const groups=[...new Set(its.map(([it])=>it.g))];
+  const lifts=a.lifts||[its.filter(([it])=>it.s==="o").length,its.length];
+  const secs=Object.entries(a.sections||{});
+  return `<section class="ac"><div class="ah"><h2>${esc(AREA[k].name)}<small>${esc(a.alt||"")}${a.quality&&!/keine/i.test(a.quality)?" · "+esc(a.quality):""}</small></h2><div class="big">${lifts[0]}<small>/${lifts[1]} Anlagen</small></div></div>
+  <div class="bar"><i style="width:${lifts[1]?(lifts[0]/lifts[1]*100).toFixed(0):0}%"></i></div>
+  <div class="kv"><div><b>${fr(a.km)}</b><span>Pisten-km</span></div><div><b>${a.snow??"–"} cm</b><span>Schnee (Bahn)</span></div><div><b>${a.newsnow??"–"} cm</b><span>Neu 24 h</span></div><div><b>${a.aval?`<span class="av" style="background:${AVC[a.aval]}">${a.aval}</span>`:"–"}</b><span>Lawinenstufe</span></div></div>
+  ${a.info?`<p class="note">${esc(a.info)}</p>`:""}
+  ${groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>`<li class="${esc(it.s)}${sel===i?" hl":""}"${it.geo?` data-i="${i}"`:""}><i class="d ${esc(it.s)}"></i>${esc(it.n)}</li>`).join("")}</ul></div>`).join("")}
+  ${secs.map(([sn,list])=>`<details><summary>${esc(sn)} <span>${list.filter(x=>x.s==="o").length}/${list.length} offen</span></summary><ul class="ls">${list.slice().sort((x,y)=>ord[x.s]-ord[y.s]).map(x=>`<li class="${esc(x.s)}"><i class="d ${esc(x.s)}"></i>${esc(x.n)}</li>`).join("")}</ul></details>`).join("")}
+  </section>`}).join("");
+}
+$("areas").addEventListener("click",e=>{const li=e.target.closest("li[data-i]");if(!li)return;pick(+li.dataset.i);$("mapw").scrollIntoView({behavior:"smooth",block:"start"})});
+
+function spark(ser){
+ const v=(ser||[]).map((h,i)=>[i,h]).filter(p=>p[1]!=null);
+ if(v.length<2)return"";
+ const n=ser.length-1,ys=v.map(p=>p[1]),lo=Math.min(...ys)-2,hi=Math.max(...ys)+2;
+ const P=v.map(([i,h])=>`${(i/n*100).toFixed(1)},${(30-(h-lo)/(hi-lo)*26).toFixed(1)}`);
+ return `<svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,32 ${P.join(" ")} 100,32" fill="var(--acc)" opacity=".14"/><polyline points="${P.join(" ")}" fill="none" stroke="var(--acc)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const AREAN={gw:"Grindelwald-Wengen",fi:"First",mu:"Mürren-Schilthorn"};
+const hm=iso=>iso?new Date(iso.endsWith("Z")?iso:iso+"Z").toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit"}):"";
+function snow(){
+ const S=D?.slf||{};
+ const f=x=>cur==="all"||x.area===cur;
+ const rows=(S.snow||[]).filter(f);
+ const man=(S.manual||[]).filter(f).filter(m=>m.hs!=null);
+ $("srows").innerHTML=rows.map(s=>{
+  const d=s.d24,hn=s.hn;
+  return `<div class="sr"><div class="nm">${esc(s.name)}<span>${esc(AREAN[s.area])} · ${s.elev} m · ${hm(s.time)}</span></div>${spark(s.series)}<div class="sv"><b>${s.hs??"–"} cm</b><div>${hn!=null?`<span class="up">+${Math.round(hn)} neu</span> · `:""}${d!=null?(d>0?"+":"")+d+" in 24 h":""}${s.ta!=null?` · ${Math.round(s.ta)}°`:""}</div></div></div>`}).join("")
+ +man.map(s=>`<div class="sr"><div class="nm">${esc(s.name)}<span>${esc(AREAN[s.area])} · ${s.elev} m · Beobachter</span></div><div></div><div class="sv"><b>${Math.round(s.hs)} cm</b><div>${s.hn!=null?`<span class="up">+${Math.round(s.hn)} neu</span> · `:""}${esc((s.time||"").slice(5,10).split("-").reverse().join("."))}</div></div></div>`).join("")
+ ||`<p class="sub">Keine Stationsdaten.</p>`;
+ const dir=d=>d==null?"":`<span class="arw" style="transform:rotate(${(d+180)%360}deg)" aria-label="${Math.round(d)}°">↑</span>`;
+ $("wind").innerHTML=(S.wind||[]).filter(f).map(w=>`<span>${esc(w.name)} ${w.elev} m: <b>${w.ta!=null?Math.round(w.ta)+"°":""}</b> · ${dir(w.dw)} <b>${w.vw!=null?Math.round(w.vw*3.6):"–"}</b> km/h${w.vmax!=null?` (Böen ${Math.round(w.vmax*3.6)})`:""}</span>`).join("");
+ const W=D?.lifts?.weather||[];
+ $("temps").innerHTML=W.length?`<span style="color:var(--mut)">Bergbahn-Wetter:</span>`+W.map(t=>`<span>${esc(t.name)} <b>${t.t}°</b></span>`).join(""):"";
+ $("temps").style.display=W.length?"":"none";$("wind").style.display=$("wind").innerHTML?"":"none";
+}
+function tabs(){
+ const A=D?.lifts?.areas||{};
+ document.querySelectorAll("#tabs button").forEach(b=>{const a=A[b.dataset.a];const x=b.querySelector("b");if(x)x.textContent=a?.lifts?`${a.lifts[0]}/${a.lifts[1]}`:""});
+}
+function stamp(){
+ const el=$("stamp");
+ if(!D){el.textContent="keine Daten";el.className="err";return}
+ const ago=Math.round((Date.now()-new Date(D.fetched))/60000);
+ const lift=D.lifts?.stamp?D.lifts.stamp.replace(/^(\d+\.\d+)\.\d{4}/,"$1."):"–";
+ el.innerHTML=`Lifte ${esc(lift)}${D.lifts?.ok===false?" ⚠︎":""}<br>geholt vor ${ago<1?"<1":ago} min`;
+ el.className=ago>45||D.lifts?.ok===false?"err":"";
+}
+function render(){index();tabs();draw();areas();snow();stamp()}
+
+let busy=false;
+async function load(){
+ if(busy)return;busy=true;$("rf").classList.add("spin");
+ try{
+  const r=await fetch("data.json?t="+Date.now(),{cache:"no-store"});
+  if(!r.ok)throw new Error(r.status);
+  const j=await r.json();
+  const changed=!D||j.fetched!==D.fetched;D=j;
+  try{localStorage.setItem("jf-data",JSON.stringify(j))}catch(_){}
+  if(changed)render();else stamp();
+ }catch(e){if(!D){$("stamp").textContent="offline – keine Daten";$("stamp").className="err"}}
+ finally{busy=false;$("rf").classList.remove("spin")}
+}
+$("rf").addEventListener("click",load);
+$("tabs").addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ cur=b.dataset.a;sel=null;tip.className="";
+ document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+ try{localStorage.setItem("jf-area",cur)}catch(_){}
+ draw();areas();snow();
+});
+try{const s=localStorage.getItem("jf-area");if(s&&(s==="all"||AREA[s])){cur=s;document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.a===cur))}}catch(_){}
+try{const c=localStorage.getItem("jf-data");if(c){D=JSON.parse(c);render()}}catch(_){}
+load();
+setInterval(()=>{if(document.visibilityState==="visible")load();else stamp()},60000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load()});
+}
+</script>
+</body>
+</html>
