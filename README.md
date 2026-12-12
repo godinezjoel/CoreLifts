@@ -1,6 +1,6 @@
 # Jungfrau Lifte
 
-Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwald-First** und **Mürren-Schilthorn** offen sind, mit 3D-Panorama (und 2D-Karte), echten Bahn- und Pistenlinien und gemessenen Schneehöhen.
+Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwald-First** und **Mürren-Schilthorn** offen sind, mit Karte (Zoom mit zwei Fingern), echten Bahn- und Pistenlinien und gemessenen Schneehöhen.
 
 **App:** https://godinezjoel.github.io/jungfrau-lifte/ (auf dem iPhone: Teilen → Zum Home-Bildschirm)
 
@@ -15,8 +15,6 @@ Hinweis: GitHub-Cronjobs sind "best effort" (oft 5–15 min Verzögerung) und pa
 
 ## Karte
 - **Linien** (Bahnen, Zahnradbahnen, Pisten mit Schwierigkeit): OpenStreetMap über Overture Maps, gebaut mit `scripts/geo.py` → `assets/geo.json`.
-- **3D-Panoramen** pro Gebiet: `scripts/panorama.py` rendert aus Höhendaten (Terrain Tiles) und Landbedeckung (ESA WorldCover) ein Bild pro Ansicht
-  und projiziert die echten Linien in dieselbe Kamera (`assets/pano-*.webp`, `assets/pano.json`). Verdeckte Stücke und Tunnel werden gestrichelt gezeichnet.
 - **2D-Relief**: `scripts/relief.py` → `assets/relief-*.webp`.
-- Diese Skripte laufen nur bei Bedarf lokal (`pip install numpy pillow requests pyarrow shapely networkx rasterio`), nicht im Actions-Job.
+- Diese Skripte laufen nur bei Bedarf lokal (`pip install numpy pillow requests pyarrow shapely networkx`), nicht im Actions-Job.
   Der Live-Status kommt weiterhin alle paar Minuten aus dem PDF und färbt die Linien ein.
