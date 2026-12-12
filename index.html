@@ -63,7 +63,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 
 <main>
 <style>
-#mapw{position:relative;margin:0 var(--gut);background:var(--map);border-radius:10px;overflow:hidden}
+#mapw{position:relative;margin:0 var(--gut) 8px;background:var(--map);border-radius:10px;overflow:hidden}
 #map{display:block;width:100%;height:min(calc(100vw - 16px),68vh);height:min(calc(100vw - 16px),68svh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 #map.drag{cursor:grabbing}
 .lift,.pist,.cas,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
@@ -76,16 +76,12 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
 .lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.94}.lbl text{fill:var(--black);font-family:var(--sans);font-weight:600}
 #tip{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.leg{display:flex;gap:4px 12px;padding:6px var(--in) 8px;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
-.leg span{display:inline-flex;align-items:center;gap:4px}
 .d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .d.o{background:var(--ok)}.d.c{background:var(--closed)}.d.p{background:#f59e0b}
-.leg .pi{display:inline-block;width:14px;height:3px;border-radius:2px}
 </style>
 <div id="mapw">
 <svg id="map" role="img" aria-label="Karte der Bahnen, mit zwei Fingern zoomen"></svg>
 <div id="tip" role="status"></div></div>
-<div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="pi" style="background:repeating-linear-gradient(90deg,var(--closed) 0 4px,transparent 4px 7px)"></i>Bahn zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:var(--black);outline:1px solid var(--line)"></i>schwer</span><span><i class="pi" style="background:repeating-linear-gradient(90deg,var(--mut) 0 2px,transparent 2px 5px)"></i>Tunnel</span></div>
 
 <style>
 #areas{display:grid;gap:8px;padding:0 8px 8px}
@@ -154,17 +150,12 @@ summary span{color:var(--mut);font-weight:500}
 .cam img{display:block;height:180px;width:auto;min-width:100%;object-fit:cover}
 .cam .off{display:none;padding:20px 10px;color:var(--ink);font-size:13px;text-align:center}
 .cam.err img{display:none}.cam.err .off{display:block}
-.sr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.sr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .sr .nm{font-weight:600;line-height:1.15}.sr .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
-.sr svg{width:100%;height:34px;display:block}
 .sv{text-align:right;line-height:1.1}
 .sv b{font:700 22px var(--sans);font-variant-numeric:tabular-nums}
 .sv div{font-size:12.5px;color:var(--mut);white-space:nowrap}
 .sv .up{color:var(--acc);font-weight:600}
-.wr{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line);font-size:14px}
-.wr b{font-variant-numeric:tabular-nums}
-.wr span{white-space:nowrap}
-.arw{display:inline-block;font-weight:700}
 footer{padding:4px var(--in) 22px;font-size:12px;color:var(--mut)}
 footer a{color:var(--acc)}
 </style>
@@ -175,10 +166,9 @@ footer a{color:var(--acc)}
 <p class="sub" id="wsrc"></p>
 </details>
 <details id="snow" class="box">
-<summary><h2>Schnee gemessen</h2><span id="ssum"></span></summary>
-<p class="sub" id="ssrc">SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk</p>
+<summary><h2>Schnee</h2><span id="ssum"></span></summary>
+<p class="sub" id="ssrc" style="display:none"></p>
 <div id="srows"></div>
-<div class="wr" id="wind"></div>
 </details>
 <details id="cams" class="box">
 <summary><h2>Webcams</h2><span id="csum"></span></summary>
@@ -240,14 +230,15 @@ const setVB=()=>svg.setAttribute("viewBox",VB.map(n=>n.toFixed(1)).join(" "));
 const scaleOf=()=>{const b=svg.getBoundingClientRect();return Math.max(VB[2]/(b.width||360),VB[3]/(b.height||360))};
 
 const CTX=document.createElement("canvas").getContext("2d"),FS=11;
+let lastSc=0;
 function labels(s){
- const out=[],boxes=[],v=[VB[0],VB[1],VB[0]+VB[2],VB[1]+VB[3]],h=(FS+7)*s,gap=4*s;
- const inV=x=>x[0]>v[0]&&x[0]<v[2]&&x[1]>v[1]&&x[1]<v[3];
+ lastSc=s;
+ const [W,H]=IMG(),out=[],boxes=[],h=(FS+7)*s,gap=4*s;
  CTX.font=`600 ${FS}px system-ui, sans-serif`;
  const list=[];
  ITEMS.forEach((it,i)=>{
   if(it.a!==cur)return;const c=geoOf(it);if(!c)return;
-  let pts=c.p.flat().filter(x=>x[2]&&inV(x));if(!pts.length)pts=c.p.flat().filter(inV);
+  let pts=c.p.flat().filter(x=>x[2]);if(!pts.length)pts=c.p.flat();
   if(!pts.length)return;
   let len=0;for(let j=1;j<pts.length;j++)len+=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1]);
   list.push({it,i,pts,len});
@@ -258,7 +249,7 @@ function labels(s){
    const [x,y]=pts[Math.min(pts.length-1,Math.floor(f*pts.length))];
    for(const dy of [-(h/2+gap),h/2+gap]){
     const bx=[x-w/2,y+dy-h/2,x+w/2,y+dy+h/2];
-    if(bx[0]<v[0]||bx[1]<v[1]||bx[2]>v[2]||bx[3]>v[3])continue;
+    if(bx[0]<0||bx[1]<0||bx[2]>W||bx[3]>H)continue;
     if(free&&boxes.some(o=>bx[0]<o[2]+2*s&&bx[2]>o[0]-2*s&&bx[1]<o[3]+2*s&&bx[3]>o[1]-2*s))continue;
     return [x,y+dy];
    }
@@ -277,7 +268,7 @@ function labels(s){
   if(sel===i){
    const t=name+" · "+(WORD[it.s]||"?"),wt=(CTX.measureText(t).width+22)*s;
    at=at||place(pts,w,false);
-   if(at){at=[Math.min(Math.max(at[0],v[0]+wt/2),v[2]-wt/2),at[1]];selTag=tag(i,it,at,t,wt,true)}
+   if(at){at=[Math.min(Math.max(at[0],wt/2),W-wt/2),at[1]];selTag=tag(i,it,at,t,wt,true)}
   }
  }
  return out.join("")+selTag;
@@ -329,7 +320,7 @@ function clampVB(){
 function toMap(cx,cy){const b=svg.getBoundingClientRect(),s=Math.max(VB[2]/b.width,VB[3]/b.height);
  return [VB[0]+(cx-b.left-(b.width-VB[2]/s)/2)*s,VB[1]+(cy-b.top-(b.height-VB[3]/s)/2)*s]}
 const P=new Map();let g0=null,moved=false,lastTap=0,redraw;
-const later=()=>{clearTimeout(redraw);redraw=setTimeout(()=>{const lg=$("lbls");if(lg&&VB)lg.innerHTML=labels(scaleOf())},100)};
+const later=()=>{clearTimeout(redraw);redraw=setTimeout(()=>{const lg=$("lbls");if(lg&&VB&&Math.abs(scaleOf()-lastSc)>.01)lg.innerHTML=labels(scaleOf())},100)};
 function gesture(){
  const pts=[...P.values()],b=svg.getBoundingClientRect(),s=Math.max(VB[2]/b.width,VB[3]/b.height);
  const mx=pts.reduce((a,p)=>a+p.x,0)/pts.length,my=pts.reduce((a,p)=>a+p.y,0)/pts.length;
@@ -379,9 +370,9 @@ function pick(i,zoomTo){
 }
 svg.addEventListener("click",e=>{if(moved)return;const h=e.target.closest("[data-i]");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
 
-// Gebietskarte standardmässig offen; eingeklappte Karten merken
-let SHUTC=new Set();
-try{SHUTC=new Set(JSON.parse(ls("jf-shut")||"[]"))}catch(_){}
+// Gebietskarte standardmässig zu; aufgeklappte Karten merken
+let OPENC=new Set();
+try{OPENC=new Set(JSON.parse(ls("jf-cards")||"[]"))}catch(_){}
 const stw=s=>s==="c"?`<span class="st">zu</span>`:s==="p"?`<span class="st">Vorbereitung</span>`:"";
 const fr=v=>v?`${v[0]}<small>/${v[1]}</small>`:"–";
 function areas(){
@@ -392,8 +383,9 @@ function areas(){
  const groups=[...new Set(its.map(([it])=>it.g))];
  const lifts=a.lifts||[its.filter(([it])=>it.s==="o").length,its.length];
  const secs=Object.entries(a.sections||{});
- const shut=SHUTC.has(k);
- $("areas").innerHTML=`<section class="ac${shut?" shut":""}"><button type="button" class="ah" aria-expanded="${!shut}" data-k="${k}"><h2>${esc(AREA[k].name)}<small>${esc(a.alt||"")}${a.quality&&!/keine/i.test(a.quality)?" · "+esc(a.quality):""}</small></h2><div class="big">${lifts[0]}<small>/${lifts[1]} Anlagen</small></div><i class="chev" aria-hidden="true"></i></button>
+ const shut=!OPENC.has(k);
+ const qual=a.quality&&!/keine/i.test(a.quality)?`<small>${esc(a.quality)}</small>`:"";
+ $("areas").innerHTML=`<section class="ac${shut?" shut":""}"><button type="button" class="ah" aria-expanded="${!shut}" data-k="${k}"><h2>${esc(AREA[k].name)}${qual}</h2><div class="big">${lifts[0]}<small>/${lifts[1]} Anlagen</small></div><i class="chev" aria-hidden="true"></i></button>
  <div class="bar"><i style="width:${lifts[1]?(lifts[0]/lifts[1]*100).toFixed(0):0}%"></i></div>
  <div class="body"><div class="kv"><div><b>${fr(a.km)}</b><span>Pisten-km</span></div><div><b>${a.snow??"–"} cm</b><span>Schnee (Berg)</span></div><div><b>${a.newsnow??"–"} cm</b><span>Neu 24 h</span></div><div><b>${a.aval?`<span class="av" style="background:${AVC[a.aval]}">${a.aval}</span>`:"–"}</b><span>Lawinenstufe</span></div></div>
  ${a.info?`<p class="note">${esc(a.info)}</p>`:""}
@@ -404,7 +396,7 @@ function areas(){
 function toggleCard(ah){
  const k=ah.dataset.k,sec=ah.closest(".ac"),shut=!sec.classList.contains("shut");
  sec.classList.toggle("shut",shut);ah.setAttribute("aria-expanded",!shut);
- shut?SHUTC.add(k):SHUTC.delete(k);ls("jf-shut",JSON.stringify([...SHUTC]));
+ shut?OPENC.delete(k):OPENC.add(k);ls("jf-cards",JSON.stringify([...OPENC]));
 }
 $("areas").addEventListener("click",e=>{
  const ah=e.target.closest(".ah");if(ah){toggleCard(ah);return}
@@ -413,30 +405,17 @@ $("areas").addEventListener("click",e=>{
  $("mapw").scrollIntoView({behavior:"smooth",block:"start"});
 });
 
-function spark(ser){
- const v=(ser||[]).map((h,i)=>[i,h]).filter(p=>p[1]!=null);
- if(v.length<2)return"";
- const n=ser.length-1,ys=v.map(p=>p[1]),lo=Math.min(...ys)-2,hi=Math.max(...ys)+2;
- const P=v.map(([i,h])=>`${(i/n*100).toFixed(1)},${(30-(h-lo)/(hi-lo)*26).toFixed(1)}`);
- return `<svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,32 ${P.join(" ")} 100,32" fill="var(--acc)" opacity=".14"/><polyline points="${P.join(" ")}" fill="none" stroke="var(--acc)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
-}
-const AREAN={gw:"Grindelwald-Wengen",fi:"First",mu:"Mürren-Schilthorn"};
-const hm=iso=>iso?new Date(iso.endsWith("Z")?iso:iso+"Z").toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Zurich"}):"";
 function snow(){
  const S=D?.slf||{};
  const f=x=>x.area===cur;
  const rows=(S.snow||[]).filter(f);
  $("ssum").textContent=rows.filter(s=>s.hs!=null).map(s=>`${s.name} ${s.hs} cm`).join(" · ");
  const man=(S.manual||[]).filter(f).filter(m=>m.hs!=null);
- $("srows").innerHTML=rows.map(s=>{
-  const d=s.d24,hn=s.hn;
-  return `<div class="sr"><div class="nm">${esc(s.name)}<span>${esc(AREAN[s.area])} · ${s.elev} m · ${hm(s.time)}</span></div>${spark(s.series)}<div class="sv"><b>${s.hs??"–"} cm</b><div>${hn!=null?`<span class="up">+${Math.round(hn)} neu</span> · `:""}${d!=null?(d>0?"+":"")+d+" in 24 h":""}${s.ta!=null?` · ${Math.round(s.ta)}°`:""}</div></div></div>`}).join("")
- +man.map(s=>`<div class="sr"><div class="nm">${esc(s.name)}<span>${esc(AREAN[s.area])} · ${s.elev} m · Beobachter</span></div><div></div><div class="sv"><b>${Math.round(s.hs)} cm</b><div>${s.hn!=null?`<span class="up">+${Math.round(s.hn)} neu</span> · `:""}${esc((s.time||"").slice(5,10).split("-").reverse().join("."))}</div></div></div>`).join("")
- ||`<p class="sub">Keine Stationsdaten.</p>`;
- const dir=d=>d==null?"":`<span class="arw" style="transform:rotate(${(d+180)%360}deg)" aria-label="${Math.round(d)}°">↑</span>`;
- $("wind").innerHTML=(S.wind||[]).filter(f).map(w=>`<span>${esc(w.name)} ${w.elev} m: <b>${w.ta!=null?Math.round(w.ta)+"°":"–"}</b>${w.vw!=null?` · ${dir(w.dw)} <b>${Math.round(w.vw*3.6)}</b> km/h${w.vmax!=null?` (Böen ${Math.round(w.vmax*3.6)})`:""}`:""}</span>`).join("");
- $("wind").style.display=$("wind").innerHTML?"":"none";
- $("ssrc").innerHTML=`SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk${S.ok===false?` · <span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:""}`;
+ const row=(s,hs)=>`<div class="sr"><div class="nm">${esc(s.name)}<span>${s.elev} m</span></div><div class="sv"><b>${hs} cm</b>${s.hn!=null?`<div><span class="up">+${Math.round(s.hn)} neu</span></div>`:""}</div></div>`;
+ $("srows").innerHTML=rows.map(s=>row(s,s.hs??"–")).join("")+man.map(s=>row(s,Math.round(s.hs))).join("")||`<p class="sub">Keine Stationsdaten.</p>`;
+ const src=$("ssrc");
+ src.innerHTML=S.ok===false?`<span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:"";
+ src.style.display=S.ok===false?"":"none";
 }
 
 // ---- Wetter: MeteoSwiss-Lokalprognose
@@ -484,7 +463,7 @@ const camSrc=(id,t)=>id[0]==="r"?`https://backend.roundshot.com/cams/${id.slice(
 let camKey="";
 function cams(){
  const L=CAMS[cur]||[],t=Math.floor(Date.now()/6e5),k=cur+t;
- $("csum").textContent=L.length+" Kameras";
+ $("csum").textContent=String(L.length);
  if(!$("cams").open){$("clist").innerHTML="";camKey="";return}
  if(k===camKey)return;camKey=k;
  $("clist").innerHTML=L.map(([n,sub,id,url])=>`<div class="cam"><h3>${esc(n)} <small style="color:var(--mut);font:500 12px var(--sans)">${esc(sub)}</small><a href="${url}" target="_blank" rel="noopener">360° ↗</a></h3><div class="im"><a href="${url}" target="_blank" rel="noopener" aria-label="Webcam ${esc(n)}, 360°-Ansicht"><img alt="Webcam ${esc(n)}" loading="lazy" src="${camSrc(id,t)}" onerror="this.closest('.cam').classList.add('err')"></a><div class="off">Bild gerade nicht verfügbar</div></div></div>`).join("");
