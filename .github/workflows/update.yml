@@ -4,11 +4,6 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
-    inputs:
-      save_pdf:
-        description: "PDF als Artefakt speichern (Debug)"
-        type: boolean
-        default: false
   push:
     branches: [main]
 
@@ -25,6 +20,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,31 +30,27 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt
-      - name: Tests
-        run: python -m unittest discover -s tests
       - name: Letzten Stand holen (Fallback)
         run: curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data.json" -o prev.json || echo "{}" > prev.json
       - name: Daten bauen
+        id: build
         env:
           PREV_JSON: prev.json
-          SAVE_PDF: ${{ inputs.save_pdf && 'pistendaten.pdf' || '' }}
         run: |
+          python -m unittest discover -s tests
           mkdir -p site
-          cp -r index.html assets site/
+          cp -r index.html manifest.json sw.js assets site/
           python scripts/update.py site/data.json
-      - if: ${{ inputs.save_pdf }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: pistendaten
-          path: pistendaten.pdf
-          retention-days: 1
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - if: ${{ steps.build.outputs.changed == 'true' || github.event_name != 'schedule' }}
+        uses: actions/configure-pages@v5
+      - if: ${{ steps.build.outputs.changed == 'true' || github.event_name != 'schedule' }}
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
     needs: build
+    if: ${{ needs.build.outputs.changed == 'true' || github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

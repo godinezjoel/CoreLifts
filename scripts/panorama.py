@@ -342,8 +342,6 @@ def main():
     h = blur(h, 1)
     lc = worldcover(lon, lat)
     geo = json.load(open(os.path.join(HERE, "..", "data", "geo.json")))
-    pf = os.path.join(ASSETS, "pano.json")
-    out = json.load(open(pf)) if os.path.exists(pf) else {}
     for name in only:
         v = VIEWS[name]
         b = math.radians(v["bearing"])
@@ -357,10 +355,10 @@ def main():
         f = os.path.join(ASSETS, f"pano-{name}.webp")
         im.save(f, "WEBP", quality=74, method=6)
         ov = overlay(v, hx, dep, (E0, N1), geo)
-        out[name] = {"img": f"assets/pano-{name}.webp", "w": v["w"], "h": v["h"], **ov}
-        print(name, os.path.getsize(f), "lifts", len(ov["lifts"]), "pistes", len(ov["pistes"]), file=sys.stderr)
-        json.dump(out, open(pf, "w"), ensure_ascii=False, separators=(",", ":"))
-    print(pf, os.path.getsize(pf), file=sys.stderr)
+        pf = os.path.join(ASSETS, f"pano-{name}.json")
+        with open(pf, "w") as fp:
+            json.dump({"img": f"assets/pano-{name}.webp", "w": v["w"], "h": v["h"], **ov}, fp, ensure_ascii=False, separators=(",", ":"))
+        print(name, os.path.getsize(f), pf, os.path.getsize(pf), "lifts", len(ov["lifts"]), "pistes", len(ov["pistes"]), file=sys.stderr)
 
 
 if __name__ == "__main__":
