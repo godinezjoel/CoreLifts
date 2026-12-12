@@ -11,25 +11,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import update  # noqa: E402
 
 
-def _empty_pdf():
-    objs = [
-        b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n",
-        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n",
-        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\n",
-    ]
-    out = bytearray(b"%PDF-1.4\n")
-    offs = []
-    for o in objs:
-        offs.append(len(out))
-        out += o
-    xref = len(out)
-    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
-    for off in offs:
-        out += f"{off:010d} 00000 n \n".encode()
-    out += f"trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n".encode()
-    return bytes(out)
-
-
 class _FakeStream:
     def __init__(self, lines):
         self._lines = [l.encode("latin-1") for l in lines]
@@ -48,19 +29,57 @@ class _FakeStream:
 
 
 class TestUpdate(unittest.TestCase):
-    def test_to_rgb_and_status_of(self):
-        self.assertIsNone(update.to_rgb(None))
-        self.assertEqual(update.to_rgb(0.5), (0.5, 0.5, 0.5))
-        self.assertEqual(update.status_of(update.to_rgb((0.1, 0.7, 0.2))), "o")
-        self.assertEqual(update.status_of(update.to_rgb((0.85, 0.1, 0.1))), "c")
-        self.assertEqual(update.status_of(update.to_rgb((0.95, 0.75, 0.1))), "p")
-        self.assertIsNone(update.status_of(update.to_rgb((0.5, 0.5, 0.5))))
-        # CMYK: pure green (C=1, M=0, Y=1, K=0) -> RGB (0, 1, 0)
-        self.assertEqual(update.status_of(update.to_rgb((1, 0, 1, 0))), "o")
-        # CMYK: red (C=0, M=0.9, Y=0.9, K=0) -> RGB (1, 0.1, 0.1)
-        self.assertEqual(update.status_of(update.to_rgb((0, 0.9, 0.9, 0))), "c")
-        # CMYK: yellow (C=0, M=0.2, Y=0.9, K=0) -> RGB (1, 0.8, 0.1)
-        self.assertEqual(update.status_of(update.to_rgb((0, 0.2, 0.9, 0))), "p")
+    def test_parse_resort_maps_lifts_tracks_and_filters_noise(self):
+        sample = {
+            "lastUpdated": "2026-12-12T17:55:03Z",
+            "resorts": [{
+                "resort": {
+                    "id": "grindelwald_first",
+                    "valley": {"elevation": 1034},
+                    "peak": {"elevation": 2168},
+                },
+                "summary": {
+                    "pistes": {"metersOpen": 4810, "metersTotal": 58280},
+                    "lifts": {"open": 2, "total": 7},
+                    "peakSnow": {"heightInCm": 88, "last24hInCm": 51, "condition": "POWDER"},
+                    "avalancheRisk": {"level": 3},
+                    "messages": {"de": ["*** Wochenendbetrieb ***"]},
+                },
+                "lifts": [
+                    {"name": "Grindel", "liftType": "CHAIR_LIFT_4_SEATS", "status": "OPEN", "showInReport": True, "orderInReport": 2},
+                    {"name": "Oberjoch", "liftType": "CHAIR_LIFT_4_SEATS", "status": "IN_PREPARATION", "showInReport": True, "orderInReport": 1},
+                    {"name": "Oberjoch", "liftType": "CHAIR_LIFT_4_SEATS", "status": "CLOSED", "showInReport": True, "orderInReport": 3},
+                    {"name": "Hidden", "liftType": "SKI_LIFT", "status": "OPEN", "showInReport": False, "orderInReport": 4},
+                    {"name": "Lawine", "liftType": "AVALANCHE_INFO", "status": "OPEN", "showInReport": True, "orderInReport": 5},
+                ],
+                "tracks": [
+                    {"name": "10 Oberjoch", "trackType": "PISTE_MEDIUM", "status": "OPEN", "showInReport": True, "orderInReport": 1},
+                    {"name": "Sommerweg", "trackType": "REPLACEMENT", "status": "OPEN", "showInReport": True, "orderInReport": 2},
+                ],
+            }],
+        }
+        got = update.parse_resort(sample)
+        self.assertEqual(got["stamp"], "12.12.2026 18:55")
+        fi = got["areas"]["fi"]
+        self.assertEqual(fi["km"], [5, 58])
+        self.assertEqual(fi["lifts"], [2, 7])
+        self.assertEqual(fi["quality"], "Pulver")
+        self.assertEqual(fi["info"], "Wochenendbetrieb")
+        items = fi["groups"][0]["items"]
+        self.assertEqual(items, [
+            {"n": "Oberjoch", "s": "p", "k": "chair"},
+            {"n": "Grindel", "s": "o", "k": "chair"},
+        ])
+        self.assertEqual(fi["sections"], {"Pisten": [{"n": "10 Oberjoch", "s": "o"}]})
+
+    def test_parse_resort_empty_raises(self):
+        with self.assertRaises(ValueError):
+            update.parse_resort({"lastUpdated": "2026-12-12T17:55:03Z", "resorts": []})
+
+    def test_merge_ranges_and_first_row(self):
+        self.assertEqual(update._merge_ranges([(10, 20), (21, 30), (50, 60)]), [(10, 30), (50, 60)])
+        buf = b"partial\n4270;1;202612120100;-3.4\ntrailing"
+        self.assertEqual(update._first_row(buf), (1, "4270", 202612120100))
 
     def test_ms_rows_time_and_point_sorted(self):
         time_sorted = [
@@ -68,13 +87,13 @@ class TestUpdate(unittest.TestCase):
             "1028;202601010100;-5.2",
             "4824;202601010100;-2.1",
             "1028;202601010200;-4.8",
-            "1028;202601010300;-4.0",  # > hi: triggers early stop
-            "4824;202601010200;-1.9",  # after early stop
+            "1028;202601010300;-4.0",
+            "4824;202601010200;-1.9",
         ]
         point_sorted = [
             "point_id;Date;tre200h0",
             "1028;202601010100;-5.2",
-            "1028;202601010300;-4.0",  # > hi, must NOT stop because point-sorted
+            "1028;202601010300;-4.0",
             "4824;202601010200;-1.9",
         ]
         with patch.object(update.requests, "get", return_value=_FakeStream(time_sorted)):
@@ -101,10 +120,6 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(run, "202601151000")
         self.assertEqual(calls["n"], len(update.MS_HOURLY) + 1)
 
-    def test_parse_pdf_empty_raises(self):
-        with self.assertRaises(ValueError):
-            update.parse_pdf(_empty_pdf())
-
     def test_parse_slf_all_stations_fail_raises(self):
         stations = [{"code": "SCH2", "label": "Schilthorn", "elevation": 2360, "lon": 7.87, "lat": 46.56, "type": "SNOW"}]
 
@@ -118,6 +133,7 @@ class TestUpdate(unittest.TestCase):
         with patch.object(update, "get", side_effect=fake_get):
             with self.assertRaises(ValueError):
                 update.parse_slf()
+
 
 if __name__ == "__main__":
     unittest.main()
