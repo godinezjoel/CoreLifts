@@ -45,13 +45,14 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 <style>
 #mapw{position:relative;margin:0 8px;background:#e6edf5;border-radius:10px;overflow:hidden}
-#map{display:block;width:100%;height:auto;max-height:60vh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+#map{display:block;width:100%;height:min(calc(100vw - 16px),72vh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 #map.drag{cursor:grabbing}
 .lift,.pist,.cas,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .cas{stroke:#fff;opacity:.9}
 .dash{stroke:#fff;stroke-dasharray:5 7}
 .hid{fill:none;stroke-linecap:round;stroke-dasharray:2 5;vector-effect:non-scaling-stroke;opacity:.9}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
+.lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.92}.lbl text{fill:#0e1a24;font-family:Barlow,system-ui,sans-serif;font-weight:600}
 #tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px;z-index:2}
 #tip.on{display:flex}
 .leg{display:flex;gap:4px 12px;padding:5px 12px 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
@@ -167,8 +168,51 @@ function index(){
 }
 const pano=()=>PANO?.[cur];
 const geoOf=it=>choose(pano()?.lifts?.[it.key],it.g);
-function resetView(){const p=pano();BASE=p?[0,0,p.w,p.h]:[0,0,2400,1744];VB=BASE.slice()}
+const IMG=()=>{const p=pano();return p?[p.w,p.h]:[2400,1744]};
+// Startausschnitt: füllt die Kartenfläche, zentriert auf die Bahnen des Gebiets
+function resetView(){
+ const [W,H]=IMG(),b=svg.getBoundingClientRect(),a=(b.width||360)/(b.height||360),L=pano()?.lifts||{};
+ const q=Object.keys(L).filter(k=>k.startsWith(cur+"|")).flatMap(k=>L[k][0].p.flat()).filter(x=>x[2]);
+ const mid=i=>q.length?(Math.min(...q.map(x=>x[i]))+Math.max(...q.map(x=>x[i])))/2:[W,H][i]/2;
+ if(a<W/H){const w=H*a;BASE=[Math.min(Math.max(mid(0)-w/2,0),W-w),0,w,H]}
+ else{const h=W/a;BASE=[0,Math.min(Math.max(mid(1)-h/2,0),H-h),W,h]}
+ VB=BASE.slice();VBK=cur+W;
+}
+let VBK="";
 const setVB=()=>svg.setAttribute("viewBox",VB.map(n=>n.toFixed(1)).join(" "));
+// Liftnamen: kleine Schilder an der Linie, ohne Überlappung; beim Zoomen werden es mehr
+const CTX=document.createElement("canvas").getContext("2d"),FS=11;
+function labels(s){
+ const out=[],boxes=[],v=[VB[0],VB[1],VB[0]+VB[2],VB[1]+VB[3]];
+ const inV=x=>x[0]>v[0]&&x[0]<v[2]&&x[1]>v[1]&&x[1]<v[3];
+ CTX.font=`600 ${FS}px Barlow, system-ui, sans-serif`;
+ const list=[];
+ ITEMS.forEach((it,i)=>{
+  if(it.a!==cur)return;const c=geoOf(it);if(!c)return;
+  let pts=c.p.flat().filter(x=>x[2]&&inV(x));if(!pts.length)pts=c.p.flat().filter(inV);
+  if(!pts.length)return;
+  let len=0;for(let j=1;j<pts.length;j++)len+=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1]);
+  list.push({it,i,pts,len:sel===i?1e9:len});
+ });
+ list.sort((a,b)=>b.len-a.len);
+ for(const {it,i,pts} of list){
+  const name=it.n.replace(/\s*\(.*?\)/g,""),w=(CTX.measureText(name).width+22)*s,h=(FS+7)*s,gap=4*s;
+  let done=false;
+  for(const f of [.5,.35,.65,.2,.8,.1,.9]){
+   const [x,y]=pts[Math.min(pts.length-1,Math.floor(f*pts.length))];
+   for(const dy of [-(h/2+gap),h/2+gap]){
+    const bx=[x-w/2,y+dy-h/2,x+w/2,y+dy+h/2];
+    if(bx[0]<v[0]||bx[1]<v[1]||bx[2]>v[2]||bx[3]>v[3])continue;
+    if(boxes.some(o=>bx[0]<o[2]+2*s&&bx[2]>o[0]-2*s&&bx[1]<o[3]+2*s&&bx[3]>o[1]-2*s))continue;
+    boxes.push(bx);
+    out.push(`<g class="lbl" data-i="${i}"><rect x="${bx[0].toFixed(1)}" y="${bx[1].toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(4*s).toFixed(1)}"${sel===i?` style="stroke:${COL[it.s]||"#888"};stroke-width:${(2*s).toFixed(1)}"`:""}/><circle cx="${(bx[0]+9*s).toFixed(1)}" cy="${(y+dy).toFixed(1)}" r="${(3.5*s).toFixed(1)}" fill="${COL[it.s]||"#888"}"/><text x="${(bx[0]+16*s).toFixed(1)}" y="${(y+dy+FS*.36*s).toFixed(1)}" font-size="${(FS*s).toFixed(1)}">${esc(name)}</text></g>`);
+    done=true;break;
+   }
+   if(done)break;
+  }
+ }
+ return out.join("");
+}
 // Polylinie [[x,y,sichtbar],...] in Pfade für sichtbare (1) bzw. verdeckte (0) Stücke zerlegen
 function runs(pts,want){
  let d="",on=false;
@@ -181,36 +225,36 @@ function runs(pts,want){
 
 function draw(){
  const p=pano();
- if(!VB||!p||BASE[2]!==p.w)resetView();
+ if(!VB||VBK!==cur+IMG()[0])resetView();
  setVB();
  if(!p){svg.innerHTML="";return}
- const lw=4.5;
+ const lw=3,b=svg.getBoundingClientRect(),sc=Math.max(VB[2]/(b.width||360),VB[3]/(b.height||360));
  let s=`<image href="${p.img}" width="${p.w}" height="${p.h}"/>`;
- for(const q of p.pistes){const dd=runs(q.p,1);if(dd)s+=`<path class="pist" d="${dd}" style="stroke:${PC[q.d]||PC.intermediate};stroke-width:1.8px"/>`}
+ for(const q of p.pistes){const dd=runs(q.p,1);if(dd)s+=`<path class="pist" d="${dd}" style="stroke:${PC[q.d]||PC.intermediate};stroke-width:1.4px"/>`}
  const top=[];
  ITEMS.forEach((it,i)=>{
   const c=geoOf(it);if(!c)return;
-  const w=sel===i?lw+2.5:lw,col=COL[it.s]||"#888";
+  const w=sel===i?lw+1.5:lw,col=COL[it.s]||"#888";
   let t="";
   for(const part of c.p){
    const vis=runs(part,1),hid=it.a===cur?runs(part,0):"";
-   if(hid)t+=`<path class="hid" d="${hid}" style="stroke:${col};stroke-width:${Math.max(2,w/2)}px"/>`;
-   if(vis)t+=`<path class="cas" d="${vis}" style="stroke-width:${w+3}px"/><path class="lift" d="${vis}" style="stroke:${col};stroke-width:${w}px"/>${c.k==="rail"?`<path class="dash" d="${vis}" style="stroke-width:${w/3}px"/>`:""}`;
+   if(hid)t+=`<path class="hid" d="${hid}" style="stroke:${col};stroke-width:${Math.max(1.5,w/2)}px"/>`;
+   if(vis)t+=`<path class="cas" d="${vis}" style="stroke-width:${w+2}px"/><path class="lift" d="${vis}" style="stroke:${col};stroke-width:${w}px"/>${c.k==="rail"?`<path class="dash" d="${vis}" style="stroke-width:1px"/>`:""}`;
    if(vis||hid)t+=`<path class="hit" data-i="${i}" d="${runs(part,1)+runs(part,0)}"/>`;
   }
   sel===i?top.push(t):s+=t;
  });
- s+=top.join("");
+ s+=top.join("")+labels(sc);
  svg.innerHTML=s;
 }
 
 // ---- Zoomen und Verschieben: zwei Finger zoomen, ein Finger verschiebt, Doppeltipp zoomt hinein
 function zoomAt(f,cx,cy){ // cx,cy in Bildpixeln
- const w=Math.min(BASE[2],Math.max(BASE[2]/6,VB[2]/f)),r=w/VB[2]; // bis 6-fach
+ const w=Math.min(BASE[2],Math.max(BASE[2]/5,VB[2]/f)),r=w/VB[2]; // bis 5-fach
  VB=[cx-(cx-VB[0])*r,cy-(cy-VB[1])*r,w,VB[3]*r];clampVB();
 }
 function clampVB(){
- VB[0]=Math.min(Math.max(VB[0],0),BASE[2]-VB[2]);VB[1]=Math.min(Math.max(VB[1],0),BASE[3]-VB[3]);
+ const [W,H]=IMG();VB[0]=Math.min(Math.max(VB[0],0),W-VB[2]);VB[1]=Math.min(Math.max(VB[1],0),H-VB[3]);
 }
 function toMap(cx,cy){const b=svg.getBoundingClientRect(),s=Math.max(VB[2]/b.width,VB[3]/b.height);
  return [VB[0]+(cx-b.left-(b.width-VB[2]/s)/2)*s,VB[1]+(cy-b.top-(b.height-VB[3]/s)/2)*s]}
@@ -236,18 +280,18 @@ svg.addEventListener("pointermove",e=>{
 const up=e=>{
  P.delete(e.pointerId);g0=P.size?{...gesture(),vb:VB.slice()}:null;
  if(!P.size){svg.classList.remove("drag");if(moved)later();
-  else if(e.type==="pointerup"){const t=Date.now();if(t-lastTap<300&&!e.target.closest(".hit")){const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(2,cx,cy);draw()}lastTap=t}}
+  else if(e.type==="pointerup"){const t=Date.now();if(t-lastTap<300&&!e.target.closest("[data-i]")){const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(2,cx,cy);draw()}lastTap=t}}
 };
 svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
 svg.addEventListener("wheel",e=>{e.preventDefault();const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(Math.exp(-e.deltaY/300),cx,cy);setVB();later()},{passive:false});
-let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(draw,150)});
+let rz,rw=innerWidth;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(innerWidth!==rw){rw=innerWidth;resetView()}draw()},150)});
 // zur gewählten Bahn zoomen
 function focusLift(i){
  const c=geoOf(ITEMS[i]);if(!c)return;
  let P2=c.p.flat();if(P2.some(p=>p[2]))P2=P2.filter(p=>p[2]);
  const xs=P2.map(p=>p[0]),ys=P2.map(p=>p[1]);
  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
- let w=Math.max((Math.max(...xs)-Math.min(...xs))*1.8,((Math.max(...ys)-Math.min(...ys))*1.8)*BASE[2]/BASE[3],BASE[2]/6);
+ let w=Math.max((Math.max(...xs)-Math.min(...xs))*1.6,((Math.max(...ys)-Math.min(...ys))*1.6)*BASE[2]/BASE[3],BASE[2]/4);
  w=Math.min(w,BASE[2]);const h=w*BASE[3]/BASE[2];
  VB=[cx-w/2,cy-h/2,w,h];clampVB();
 }
@@ -259,7 +303,7 @@ function pick(i,zoomTo){
  tip.innerHTML=`<i class="d ${esc(it.s)}"></i><span>${esc(it.n)}</span><span style="margin-left:auto;color:var(--mut);font-weight:500">${esc(it.g)} · ${WORD[it.s]||"?"}</span>`;
  tip.className="on";
 }
-svg.addEventListener("click",e=>{if(moved)return;const h=e.target.closest(".hit");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
+svg.addEventListener("click",e=>{if(moved)return;const h=e.target.closest("[data-i]");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
 
 // aufgeklappte Gebietskarten merken (Standard: zu)
 let OPENC=new Set();
@@ -337,7 +381,7 @@ function stamp(){
 }
 function render(){index();tabs();draw();areas();snow();stamp()}
 // Panoramen mit Linien (aus OpenStreetMap in die Panoramakamera projiziert)
-fetch("assets/pano.json").then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{PANO=g;resetView();render()});
+fetch("assets/pano.json").then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{PANO=g;VBK="";render()});
 
 let busy=false;
 async function load(){
