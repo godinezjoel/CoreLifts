@@ -51,13 +51,6 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .cas{stroke:var(--map);opacity:.85}
 .dash{stroke:#fff;stroke-dasharray:5 7}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
-.mb{position:absolute;top:6px;display:flex;gap:5px;z-index:2}
-.mb button{opacity:.94}
-.mb.r{right:6px;flex-direction:column}.mb.l{left:6px;flex-wrap:wrap;max-width:calc(100% - 70px)}
-.mb button{min-width:40px;height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font:600 15px "Barlow Semi Condensed",sans-serif;cursor:pointer;box-shadow:0 1px 4px rgb(0 0 0/.18)}
-.mb.r button{font-size:20px}
-.mb button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.mb button[hidden]{display:none}
 #tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px;z-index:2}
 #tip.on{display:flex}
 .leg{display:flex;gap:4px 12px;padding:5px 12px 0;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
@@ -68,8 +61,6 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 <div id="mapw">
 <svg id="map" role="img" aria-label="Karte der Bahnen, mit zwei Fingern zoomen"></svg>
-<div class="mb l"><span id="sub" hidden><button data-s="all" aria-pressed="true">Ganzes Gebiet</button> <button data-s="we" aria-pressed="false">Wengen</button></span></div>
-<div class="mb r"><button id="zin" aria-label="Vergrössern">+</button><button id="zout" aria-label="Verkleinern">−</button><button id="zreset" aria-label="Ganze Karte zeigen" hidden>⤢</button></div>
 <div id="tip" role="status"></div></div>
 <div class="leg"><span><i class="d o"></i>offen</span><span><i class="d p"></i>Vorbereitung</span><span><i class="d c"></i>zu</span><span><i class="pi" style="background:#2f7fe0"></i>leicht</span><span><i class="pi" style="background:#e03131"></i>mittel</span><span><i class="pi" style="background:#16181d;outline:1px solid #fff"></i>schwer</span></div>
 
@@ -149,8 +140,6 @@ footer a{color:var(--acc)}
 <script>
 {
 const AREA={gw:{name:"Grindelwald-Wengen",vb:[7.902,46.543,8.042,46.628]},fi:{name:"Grindelwald-First",vb:[8.010,46.618,8.092,46.680]},mu:{name:"Mürren-Schilthorn",vb:[7.826,46.538,7.918,46.602]}};
-// zweite Ansicht für das dichte Gebiet Wengen – Männlichen – Kleine Scheidegg
-const SUB={we:[7.912,46.571,7.982,46.620]};
 // Relief-Hintergrund (scripts/relief.py): Ausschnitt 7.79–8.12 / 46.515–46.695
 const RELIEF=[7.79,46.515,8.12,46.695],DARK=matchMedia("(prefers-color-scheme: dark)");
 const COL={o:"#16a34a",c:"#dc2626",p:"#f59e0b"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
@@ -163,7 +152,7 @@ const px=([lon,lat])=>[(lon-LON0)*K,(LAT0-lat)*K*R];
 const $=id=>document.getElementById(id);
 const svg=$("map"),tip=$("tip");
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(_){}};
-let D=null,GEO=null,cur="gw",sub=ls("jf-sub")==="we"?"we":"all",sel=null,ITEMS=[],VB=null,BASE=null;
+let D=null,GEO=null,cur="gw",sel=null,ITEMS=[],VB=null,BASE=null;
 // Art der Bahn aus der Gruppenüberschrift im PDF, damit z. B. Sessel- und Skilift "Männlichen" unterschieden werden
 const kindOf=g=>/standseil/i.test(g)?"rail":/sessel/i.test(g)?"chair":/gondel/i.test(g)?"gondola":/luftseil|seilbahn/i.test(g)?"cable":/lift/i.test(g)?"drag":/bahn/i.test(g)?"rail":"";
 const choose=(c,g)=>c?(c.find(x=>x.k===kindOf(g))||c[0]):null;
@@ -179,17 +168,15 @@ function index(){
  }
 }
 function baseBox(){
- const v=cur==="gw"&&sub==="we"?SUB.we:AREA[cur].vb;
+ const v=AREA[cur].vb;
  const [x0,y0]=px([v[0],v[3]]),[x1,y1]=px([v[2],v[1]]);
  return [x0,y0,x1-x0,y1-y0];
 }
 function resetView(){BASE=baseBox();VB=BASE.slice()}
-const setVB=()=>{svg.setAttribute("viewBox",VB.map(n=>n.toFixed(1)).join(" "));$("zreset").hidden=VB[2]>=BASE[2]*.99};
+const setVB=()=>svg.setAttribute("viewBox",VB.map(n=>n.toFixed(1)).join(" "));
 
 function draw(){
  if(!VB)resetView();
- $("sub").hidden=cur!=="gw";
- document.querySelectorAll("#sub button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===sub));
  setVB();
  const k=VB[2]/Math.max(svg.clientWidth||380,1); // Karteneinheiten pro Bildschirmpixel
  const z=VB[2]/BASE[2],lw=6.5;
@@ -246,11 +233,6 @@ const up=e=>{
 };
 svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
 svg.addEventListener("wheel",e=>{e.preventDefault();const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(Math.exp(-e.deltaY/300),cx,cy);setVB();later()},{passive:false});
-const zbtn=f=>{zoomAt(f,VB[0]+VB[2]/2,VB[1]+VB[3]/2);draw()};
-$("zin").addEventListener("click",()=>zbtn(1.6));
-$("zout").addEventListener("click",()=>zbtn(1/1.6));
-$("zreset").addEventListener("click",()=>{resetView();draw()});
-$("sub").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;sub=b.dataset.s;ls("jf-sub",sub);resetView();draw()});
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(draw,150)});
 // zur gewählten Bahn zoomen
 function focusLift(i){
