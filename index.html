@@ -48,12 +48,13 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #mapw{position:relative;margin:0 8px;background:var(--map);border-radius:10px;overflow:hidden}
 #map{display:block;width:100%;height:auto;max-height:56vh}
 #map .lift{fill:none;stroke-linecap:round}
+#map .cas{fill:none;stroke:var(--map);stroke-linecap:round;opacity:.85}
 #map .hit{fill:none;stroke:transparent;stroke-width:24;cursor:pointer}
 #map .st{fill:var(--snow);stroke:var(--ink);stroke-width:1.6}
 #map .lb{font-family:"Barlow Semi Condensed",sans-serif;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--map);stroke-width:4px;stroke-linejoin:round}
-#map .pk{fill:var(--mut);opacity:.4}
-#map .pl{font:500 12px Barlow,sans-serif;fill:var(--mut)}
-#map .ar{font:700 22px "Barlow Semi Condensed",sans-serif;fill:var(--mut);opacity:.75}
+#map .pk{fill:var(--ink);opacity:.8}
+#map .pl{font-family:Barlow,sans-serif;font-weight:600;fill:var(--ink);opacity:.85;paint-order:stroke;stroke:var(--map);stroke-width:3.5px;stroke-linejoin:round}
+#map .pl tspan{font-weight:500;fill:var(--mut)}
 #map .slf{fill:var(--acc)}
 #map .slt{font:700 13px "Barlow Semi Condensed",sans-serif;fill:var(--acc);paint-order:stroke;stroke:var(--map);stroke-width:4px}
 #tip{position:absolute;left:8px;right:8px;bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-weight:600;display:none;align-items:center;gap:8px}
@@ -64,7 +65,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .leg .sq{display:inline-block;width:9px;height:9px;background:var(--acc);transform:rotate(45deg);margin-right:3px}
 </style>
 <div id="mapw"><svg id="map" role="img" aria-label="Schematische Karte der Bahnen"></svg><div id="tip" role="status"></div></div>
-<div class="leg"><span><i class="d o"></i> offen</span><span><i class="d p"></i> Vorbereitung</span><span><i class="d c"></i> zu</span><span><i class="sq"></i>SLF-Station</span><span>Karte schematisch</span></div>
+<div class="leg"><span><i class="d o"></i> offen</span><span><i class="d p"></i> Vorbereitung</span><span><i class="d c"></i> zu</span><span><i class="sq"></i>SLF-Station</span><span>Bahnen schematisch</span></div>
 
 <style>
 #areas{display:grid;gap:8px;padding:8px}
@@ -84,7 +85,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .kv span{font-size:12px;color:var(--mut)}
 .av{display:inline-block;min-width:22px;padding:0 5px;border-radius:4px;color:#111;text-align:center}
 .note{font-size:13px;color:var(--mut);margin:8px 0 0;border-left:3px solid var(--acc);padding-left:8px}
-.grp{margin-top:8px}
+.grp{margin-top:6px}
+details.lf .grp:first-of-type{margin-top:2px}
 .grp h3{margin:0 0 2px;font-size:14px;color:var(--mut);font-weight:600}
 .ls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin:0;padding:0;list-style:none}
 .ls li{display:flex;align-items:center;gap:7px;padding:3px 2px;font-size:14.5px;border-radius:4px;line-height:1.2}
@@ -92,7 +94,11 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .ls li.c{color:var(--mut)}
 .ls li.hl{background:color-mix(in srgb,var(--acc) 20%,transparent)}
 details{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
-summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px;display:flex;align-items:center;gap:6px}
+summary{cursor:pointer;font-weight:600;font-size:14px;min-height:40px;display:flex;align-items:center;gap:6px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";margin-left:auto;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+details[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
+summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
 summary span{color:var(--mut);font-weight:500}
 @media(max-width:380px){.ls{grid-template-columns:minmax(0,1fr)}.kv b{font-size:17px}}
 </style>
@@ -123,7 +129,7 @@ footer a{color:var(--acc)}
 <div class="wr" id="wind"></div>
 <div class="wr" id="temps"></div>
 </section>
-<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Aktualisierung alle ~5–10 min per GitHub Actions.
+<footer>Anlagenstatus: offizielles Pistendaten-PDF der Jungfraubahnen. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Relief: Terrain Tiles (AWS Open Data; SRTM, EU-DEM u. a.). Aktualisierung alle ~5–10 min per GitHub Actions.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
 
 <script>
@@ -144,7 +150,9 @@ const G={
 "mu|lauterbrunnen-mürren":[["LB","GR","WI","MU"],"r"],"mu|mürren-allmendhubel":[["MU","AH"],"r"],"mu|stechelberg-gimmelwald":[["ST","GI"]],"mu|mürren-birg":[["GI","MU","BI"]],"mu|birg-schilthorn":[["BI","SC"]],
 "mu|kandahar":[[[7.871,46.549],[7.858,46.553]]],"mu|maulerhubel":[[[7.896,46.575],[7.882,46.580]]],"mu|muttleren":[[[7.879,46.553],[7.866,46.551]]],"mu|allmiboden":[[[7.885,46.556],[7.873,46.559]]],
 "mu|schiltgrat":[[[7.883,46.558],[7.863,46.557]]],"mu|winteregg":[[[7.901,46.569],[7.889,46.574]]],"mu|riggli":[[[7.892,46.566],[7.878,46.568]]],"mu|allmendhubel":[[[7.887,46.560],[7.883,46.565]]],"mu|gimmeln":[[[7.876,46.562],[7.870,46.565]]]};
-const PEAKS=[[8.005,46.577,"Eiger"],[7.997,46.558,"Mönch"],[7.962,46.537,"Jungfrau"],[8.019,46.660,"Faulhorn"]];
+const PEAKS=[[8.0053,46.5776,"Eiger",3967],[7.9973,46.5586,"Mönch",4107],[7.9625,46.5368,"Jungfrau",4158],[8.0174,46.6764,"Faulhorn",2681]];
+// Relief-Hintergrund (scripts/relief.py): Ausschnitt 7.79–8.12 / 46.515–46.695
+const RELIEF=[7.79,46.515,8.12,46.695],DARK=matchMedia("(prefers-color-scheme: dark)");
 const COL={o:"var(--ok)",c:"var(--no)",p:"var(--pre)"},WORD={o:"offen",c:"zu",p:"Vorbereitung"};
 const AVC={1:"#ccff66",2:"#ffff00",3:"#ff9900",4:"#ff0000",5:"#9a0000"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -169,9 +177,10 @@ function index(){
 }
 function draw(){
  const z=cur==="all",lw=z?7:5,fs=z?20:13,r=z?7:5;
- let s="";
- for(const [lon,lat,n] of PEAKS){const [x,y]=px([lon,lat]);s+=`<path class="pk" d="M${x-16} ${y+12}L${x} ${y-14}L${x+16} ${y+12}Z"/><text class="pl" x="${x}" y="${y+26}" text-anchor="middle">${n}</text>`}
- if(z)for(const a of Object.values(AREA)){const [x,y]=px([a.vb[0],a.vb[3]]);s+=`<text class="ar" x="${x+10}" y="${y+24}">${a.name.toUpperCase()}</text>`}
+ const [rx0,ry0]=px([RELIEF[0],RELIEF[3]]),[rx1,ry1]=px([RELIEF[2],RELIEF[1]]);
+ let s=`<image href="assets/relief-${DARK.matches?"dark":"light"}.webp" x="${rx0}" y="${ry0}" width="${rx1-rx0}" height="${ry1-ry0}" preserveAspectRatio="none"/>`;
+ const pk=z?1.5:1;
+ for(const [lon,lat,n,h] of PEAKS){const [x,y]=px([lon,lat]);s+=`<path class="pk" d="M${x-6*pk} ${y+5*pk}L${x} ${y-5*pk}L${x+6*pk} ${y+5*pk}Z"/><text class="pl" x="${x}" y="${y+19*pk}" text-anchor="middle" style="font-size:${12*pk}px">${n} <tspan>${h}</tspan></text>`}
  const used=new Set();
  ITEMS.forEach((it,i)=>{
   if(!it.geo)return;
@@ -179,18 +188,18 @@ function draw(){
   const d=path.map((p,j)=>(j?"L":"M")+pt(p).map(v=>v.toFixed(1)).join(" ")).join("");
   path.forEach(p=>typeof p==="string"&&used.add(p));
   const dash=kind==="b"?' stroke-dasharray="2 9"':kind==="r"?' stroke-dasharray="12 5"':"";
-  s+=`<path class="lift" d="${d}" stroke="${COL[it.s]||"var(--mut)"}" stroke-width="${sel===i?lw+4:lw}"${dash}/><path class="hit" data-i="${i}" d="${d}"/>`;
+  s+=`<path class="cas" d="${d}" stroke-width="${(sel===i?lw+4:lw)+4}"/><path class="lift" d="${d}" stroke="${COL[it.s]||"var(--mut)"}" stroke-width="${sel===i?lw+4:lw}"${dash}/><path class="hit" data-i="${i}" d="${d}"/>`;
  });
  for(const k of used){const [x,y]=px(N[k]);s+=`<circle class="st" cx="${x}" cy="${y}" r="${r}"/><text class="lb" x="${x+8}" y="${y-7}" style="font-size:${fs}px">${esc(N[k][2])}</text>`}
  for(const st of D?.slf?.snow||[]){if(st.hs==null)continue;const [x,y]=px([st.lon,st.lat]);s+=`<rect class="slf" x="${x-5}" y="${y-5}" width="10" height="10" transform="rotate(45 ${x} ${y})"/><text class="slt" x="${x+9}" y="${y+5}" style="font-size:${z?18:13}px">${Math.round(st.hs)} cm</text>`}
  svg.innerHTML=s;
- const v=z?[7.822,46.533,8.090,46.678]:AREA[cur].vb;
+ const v=z?[7.822,46.526,8.090,46.680]:AREA[cur].vb;
  const [x0,y0]=px([v[0],v[3]]),[x1,y1]=px([v[2],v[1]]);
  svg.setAttribute("viewBox",`${x0|0} ${y0|0} ${(x1-x0)|0} ${(y1-y0)|0}`);
 }
 function pick(i){
  sel=sel===i?null:i;draw();
- document.querySelectorAll(".ls li[data-i]").forEach(li=>li.classList.toggle("hl",+li.dataset.i===sel));
+ document.querySelectorAll(".ls li[data-i]").forEach(li=>{const on=+li.dataset.i===sel;li.classList.toggle("hl",on);if(on){const d=li.closest("details");if(d&&!d.open){d.open=true;OPEN.add(d.dataset.k);saveOpen()}}});
  if(sel===null){tip.className="";return}
  const it=ITEMS[sel];
  tip.innerHTML=`<i class="d ${esc(it.s)}"></i><span>${esc(it.n)}</span><span style="margin-left:auto;color:var(--mut);font-weight:500">${esc(it.g)} · ${WORD[it.s]||"?"}</span>`;
@@ -198,6 +207,9 @@ function pick(i){
 }
 svg.addEventListener("click",e=>{const h=e.target.closest(".hit");if(h)pick(+h.dataset.i);else if(sel!==null)pick(sel)});
 
+let OPEN=new Set();
+try{OPEN=new Set(JSON.parse(localStorage.getItem("jf-open")||"[]"))}catch(_){}
+const saveOpen=()=>{try{localStorage.setItem("jf-open",JSON.stringify([...OPEN]))}catch(_){}};
 const fr=(v)=>v?`${v[0]}<small>/${v[1]}</small>`:"–";
 function areas(){
  const A=D?.lifts?.areas||{};
@@ -214,10 +226,12 @@ function areas(){
   <div class="bar"><i style="width:${lifts[1]?(lifts[0]/lifts[1]*100).toFixed(0):0}%"></i></div>
   <div class="kv"><div><b>${fr(a.km)}</b><span>Pisten-km</span></div><div><b>${a.snow??"–"} cm</b><span>Schnee (Bahn)</span></div><div><b>${a.newsnow??"–"} cm</b><span>Neu 24 h</span></div><div><b>${a.aval?`<span class="av" style="background:${AVC[a.aval]}">${a.aval}</span>`:"–"}</b><span>Lawinenstufe</span></div></div>
   ${a.info?`<p class="note">${esc(a.info)}</p>`:""}
-  ${groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>`<li class="${esc(it.s)}${sel===i?" hl":""}"${it.geo?` data-i="${i}"`:""}><i class="d ${esc(it.s)}"></i>${esc(it.n)}</li>`).join("")}</ul></div>`).join("")}
+  <details class="lf" data-k="${k}"${OPEN.has(k)?" open":""}><summary>Anlagen <span>${its.filter(([it])=>it.s==="o").length}/${its.length} offen</span></summary>
+  ${groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>`<li class="${esc(it.s)}${sel===i?" hl":""}"${it.geo?` data-i="${i}"`:""}><i class="d ${esc(it.s)}"></i>${esc(it.n)}</li>`).join("")}</ul></div>`).join("")}</details>
   ${secs.map(([sn,list])=>`<details><summary>${esc(sn)} <span>${list.filter(x=>x.s==="o").length}/${list.length} offen</span></summary><ul class="ls">${list.slice().sort((x,y)=>ord[x.s]-ord[y.s]).map(x=>`<li class="${esc(x.s)}"><i class="d ${esc(x.s)}"></i>${esc(x.n)}</li>`).join("")}</ul></details>`).join("")}
   </section>`}).join("");
 }
+$("areas").addEventListener("toggle",e=>{const d=e.target;if(!d.classList?.contains("lf"))return;d.open?OPEN.add(d.dataset.k):OPEN.delete(d.dataset.k);saveOpen()},true);
 $("areas").addEventListener("click",e=>{const li=e.target.closest("li[data-i]");if(!li)return;pick(+li.dataset.i);$("mapw").scrollIntoView({behavior:"smooth",block:"start"})});
 
 function spark(ser){
@@ -273,6 +287,7 @@ async function load(){
  finally{busy=false;$("rf").classList.remove("spin")}
 }
 $("rf").addEventListener("click",load);
+DARK.addEventListener?.("change",draw);
 $("tabs").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
  cur=b.dataset.a;sel=null;tip.className="";
