@@ -1,17 +1,35 @@
 #!/usr/bin/env python3
-"""Baut site/data.json aus zwei öffentlichen Quellen:
+"""Baut site/data.json aus drei öffentlichen Quellen:
 1. Pistendaten-PDF der Jungfraubahnen (Status jeder Anlage, Schnee, Lawinenstufe)
 2. SLF Measurement API (IMIS-Stationen, dieselben Daten wie WhiteRisk)
+3. MeteoSwiss Open Data, Lokalprognosen (dieselben Prognosen wie in der MeteoSwiss-App)
 Fällt eine Quelle aus, bleibt der letzte gute Stand aus der bisherigen data.json erhalten.
 """
 import io, json, math, os, re, sys, time, datetime as dt
+import zoneinfo
+import concurrent.futures as cf
 import requests, pdfplumber
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "site/data.json"
 PREV = os.environ.get("PREV_JSON", "")
 PDF_URL = "https://www.jungfrau.ch/api/live-data/pistendaten/pdf?locale=de"
 SLF = "https://measurement-api.slf.ch/public/api"
-WX_URL = "https://www.jungfrau.ch/api/live-data/weather?locale=de"  # Wetter der Jungfraubahnen pro Station
+MS = "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting"
+# Punkte aus ogd-local-forecasting_meta_point.csv, je Gebiet von oben am Berg bis unten im Tal.
+# Für Männlichen und First gibt es keinen Punkt; Oberläger (BEGWA, 1980 m) liegt gut 2 km östlich von First.
+MS_POINTS = {
+    "eigergletscher": (382302, "Eigergletscher", 2311),
+    "kleinescheidegg": (4270, "Kleine Scheidegg", 2060),
+    "wengen": (382300, "Wengen", 1277),
+    "grindelwald": (381800, "Grindelwald", 1038),
+    "oberlaeger": (4271, "First (Oberläger)", 1980),
+    "schilthorn": (1028, "Schilthorn", 2969),
+    "muerren": (4824, "Mürren", 1660),
+    "lauterbrunnen": (233, "Lauterbrunnen", 815),
+}
+# Stundenwerte, Zeitstempel = Ende des Intervalls (UTC). Symbol jww003i0 gilt für die 3 Stunden davor.
+MS_HOURLY = {"t": "tre200h0", "c": "jww003i0", "w": "fu3010h0", "g": "fu3010h1", "r": "rre150h0"}
+MS_HOURS = 48  # heute und morgen (Schweizer Zeit)
 UA = {"User-Agent": "jungfrau-lifte (github.com/godinezjoel/jungfrau-lifte)"}
 AREAS = [("gw", "GRINDELWALD-WENGEN"), ("fi", "GRINDELWALD-FIRST"), ("mu", "MÜRREN-SCHILTHORN")]
 CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560)}
@@ -291,28 +309,76 @@ def parse_slf():
     return {"snow": snow, "wind": wind, "manual": manual}
 
 
-def r1(x):
-    return round(x, 1) if isinstance(x, (int, float)) else None
+def ms_url(run, p):
+    return f"{MS}/{run[:8]}-ch/vnut12.lssw.{run}.{p}.csv"
 
 
-def parse_weather(j):
-    """Wetter der Jungfraubahnen: aktuelle Stunde und Tagesprognosen pro Station (Berg und Tal)."""
-    st = {}
-    for s in j:
-        loc, c = s.get("location") or {}, s.get("currentHour") or {}
-        t, w = c.get("temperatureInCelsius") or {}, c.get("wind") or {}
-        fc = [{"d": f.get("date"), "c": f.get("condition"), "lo": r1((f.get("temperatureInCelsius") or {}).get("min")),
-               "hi": r1((f.get("temperatureInCelsius") or {}).get("max")), "sun": r1(f.get("sunHours")),
-               "pp": (f.get("probability") or {}).get("precipitation")} for f in s.get("forecasts") or []]
-        if loc.get("id"):
-            st[loc["id"]] = {"name": loc.get("name"), "elev": loc.get("elevation"), "time": c.get("timestamp"),
-                             "c": c.get("condition"), "t": r1(t.get("value")), "feel": r1(t.get("apparent")),
-                             "ws": w.get("speed"), "wg": w.get("gusts"), "wd": w.get("degree"),
-                             "sn": r1((c.get("snow") or {}).get("nextHour")), "fc": fc}
-    if not st:
-        raise ValueError("keine Wetterstationen")
-    log("weather", len(st), "stations")
-    return {"updated": j[0].get("lastUpdated"), "st": st}
+def ms_latest_run(now):
+    """Neuester stündlicher Lauf, für den schon alle benötigten Dateien da sind."""
+    h = now.replace(minute=0, second=0, microsecond=0)
+    for k in range(6):
+        run = (h - dt.timedelta(hours=k)).strftime("%Y%m%d%H%M")
+        if all(requests.head(ms_url(run, p), headers=UA, timeout=20).status_code == 200 for p in MS_HOURLY.values()):
+            return run
+    raise RuntimeError("kein MeteoSwiss-Lauf gefunden")
+
+
+def ms_rows(p, run, pids, lo, hi):
+    """{(Punkt, Zeit): Wert} für die Punkte pids im Zeitfenster lo..hi (UTC, JJJJMMTTHHMM).
+    Eine Datei enthält alle ~5800 Punkte (~33 MB). Die Sortierung ist je nach Parameter verschieden
+    (nach Zeit, nach Punkt, teils gemischt), darum wird gestreamt und nur bei Zeitsortierung früh abgebrochen."""
+    ids, lo, hi = {str(x).encode() for x in pids}, lo.encode(), hi.encode()
+    for i in range(3):
+        out = {}
+        try:
+            with requests.get(ms_url(run, p), headers=UA, timeout=60, stream=True) as r:
+                r.raise_for_status()
+                lines = r.iter_lines(chunk_size=1 << 20)
+                head = next(lines).decode("latin-1").split(";")
+                ip, idt, iv = head.index("point_id"), head.index("Date"), len(head) - 1
+                by_time, first = None, None
+                for line in lines:
+                    f = line.split(b";")
+                    if len(f) <= iv:
+                        continue
+                    if by_time is None:  # an den ersten beiden Zeilen erkennen, ob nach Zeit sortiert
+                        if first is None:
+                            first = f[ip]
+                        else:
+                            by_time = f[ip] != first
+                    d = f[idt]
+                    if by_time and d > hi:
+                        break
+                    if f[ip] in ids and lo <= d <= hi and f[iv].strip():
+                        out[(int(f[ip]), d.decode())] = float(f[iv])
+            return out
+        except Exception as e:
+            log("retry", p, e)
+            time.sleep(2 + i * 3)
+    raise RuntimeError("failed " + p)
+
+
+def parse_meteoswiss(now):
+    """Stündliche MeteoSwiss-Lokalprognose für heute und morgen an den Punkten in MS_POINTS."""
+    run = ms_latest_run(now)
+    day0 = now.astimezone(zoneinfo.ZoneInfo("Europe/Zurich")).replace(hour=0, minute=0, second=0, microsecond=0)
+    t0 = day0.astimezone(dt.timezone.utc) + dt.timedelta(hours=1)  # erste Stunde: 00–01 Uhr Schweizer Zeit
+    keys = [(t0 + dt.timedelta(hours=i)).strftime("%Y%m%d%H%M") for i in range(MS_HOURS)]
+    pids = {pid for pid, _, _ in MS_POINTS.values()}
+    st = {k: {"name": n, "elev": e} for k, (_, n, e) in MS_POINTS.items()}
+    with cf.ThreadPoolExecutor(len(MS_HOURLY)) as ex:
+        got = dict(zip(MS_HOURLY, ex.map(lambda p: ms_rows(p, run, pids, keys[0], keys[-1]), MS_HOURLY.values())))
+    for f in MS_HOURLY:
+        for k, (pid, _, _) in MS_POINTS.items():
+            v = [got[f].get((pid, d)) for d in keys]
+            st[k][f] = [None if x is None else round(x, 1) if f in ("t", "r") else int(round(x)) for x in v]
+    miss = {k: f for k in st for f in MS_HOURLY if all(x is None for x in st[k][f])}
+    if miss:
+        log("meteoswiss missing", miss)
+    if not any(x is not None for k in st for x in st[k]["t"]):
+        raise ValueError("keine MeteoSwiss-Werte")
+    log("meteoswiss run", run, "from", t0.isoformat())
+    return {"src": "MeteoSwiss", "run": run, "t0": t0.strftime("%Y-%m-%dT%H:%M:%SZ"), "st": st}
 
 
 def main():
@@ -338,12 +404,25 @@ def main():
     except Exception as e:
         log("SLF FAIL", repr(e))
         out["slf"] = {**prev.get("slf", {}), "ok": False}
+    # MeteoSwiss rechnet stündlich neu (Dateien kurz nach der vollen Stunde): solange der letzte Lauf
+    # jünger als 65 min ist und vom gleichen Tag stammt, den alten Stand übernehmen statt neu zu laden.
+    pw, now = prev.get("weather") or {}, dt.datetime.now(dt.timezone.utc)
     try:
-        out["weather"] = parse_weather(get(WX_URL).json())
-        out["weather"]["ok"] = True
-    except Exception as e:
-        log("WEATHER FAIL", repr(e))
-        out["weather"] = {**prev.get("weather", {}), "ok": False}
+        run = dt.datetime.strptime(pw.get("run", ""), "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc)
+        t0 = dt.datetime.fromisoformat(pw["t0"].replace("Z", "+00:00"))
+        reuse = pw.get("src") == "MeteoSwiss" and now - run < dt.timedelta(minutes=65) and now - t0 < dt.timedelta(hours=23)
+    except Exception:
+        reuse = False
+    if reuse:
+        out["weather"] = {**pw, "ok": True}
+        log("meteoswiss reuse", pw["run"])
+    else:
+        try:
+            out["weather"] = parse_meteoswiss(now)
+            out["weather"]["ok"] = True
+        except Exception as e:
+            log("WEATHER FAIL", repr(e))
+            out["weather"] = {**(pw if pw.get("src") == "MeteoSwiss" else {}), "ok": False}
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     log("wrote", OUT, os.path.getsize(OUT), "bytes")
