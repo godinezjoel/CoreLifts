@@ -139,8 +139,6 @@ summary span{color:var(--mut);font-weight:500}
 .wn{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .wn .nm{font-weight:600;line-height:1.15}.wn .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
 .wi{font-size:28px;line-height:1}
-.wt{display:flex;flex-wrap:wrap;gap:4px 14px;padding:7px 0 2px;border-top:1px solid var(--line);font-size:14px}
-.wt b{font-family:"Barlow Semi Condensed",sans-serif}.wt span{white-space:nowrap}
 .fc{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto) auto;gap:6px 10px;align-items:center;font-size:13.5px}
 .fc .c{text-align:center}
 .fc .sl{display:flex;align-items:center;gap:3px;justify-content:center;white-space:nowrap}
@@ -178,7 +176,7 @@ footer a{color:var(--acc)}
 </details>
 <details id="snow" class="box">
 <summary><h2>Schnee gemessen</h2><span id="ssum"></span></summary>
-<p class="sub">SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk</p>
+<p class="sub" id="ssrc">SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk</p>
 <div id="srows"></div>
 <div class="wr" id="wind"></div>
 <div class="wr" id="temps"></div>
@@ -306,7 +304,7 @@ function draw(){
    const vis=runs(part,1),hid=it.a===cur?runs(part,0):"";
    if(hid)t+=`<path class="hid" d="${hid}" style="stroke:${col};stroke-width:${Math.max(1.5,w/2)}px"/>`;
    if(vis)t+=`<path class="cas" d="${vis}" style="stroke-width:${w+2}px"/><path class="lift" d="${vis}" style="stroke:${col};stroke-width:${w}px"/>${c.k==="rail"?`<path class="dash" d="${vis}" style="stroke-width:1px"/>`:""}`;
-   if(vis||hid)t+=`<path class="hit" data-i="${i}" d="${runs(part,1)+runs(part,0)}"/>`;
+   if(vis||hid)t+=`<path class="hit" data-i="${i}" d="${vis+hid}"/>`;
   }
   sel===i?top.push(t):s+=t;
  });
@@ -332,11 +330,11 @@ function gesture(){
  const dist=pts.length>1?Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y):0;
  return{mx,my,dist,s,n:pts.length};
 }
-svg.addEventListener("pointerdown",e=>{P.set(e.pointerId,{x:e.clientX,y:e.clientY});svg.setPointerCapture(e.pointerId);g0={...gesture(),vb:VB.slice()};if(P.size===1)moved=false;svg.classList.add("drag")});
+svg.addEventListener("pointerdown",e=>{if(!VB||e.button>0)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});g0={...gesture(),vb:VB.slice()};if(P.size===1)moved=false;svg.classList.add("drag")});
 svg.addEventListener("pointermove",e=>{
  if(!P.has(e.pointerId))return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});
  const g=gesture();if(!g0||g.n!==g0.n){g0={...g,vb:VB.slice()};return}
- if(Math.hypot(g.mx-g0.mx,g.my-g0.my)>6||g.n>1)moved=true;
+ if(!moved&&(Math.hypot(g.mx-g0.mx,g.my-g0.my)>6||g.n>1)){moved=true;for(const id of P.keys())try{svg.setPointerCapture(id)}catch(_){}}
  if(!moved)return;
  VB=g0.vb.slice();
  VB[0]-= (g.mx-g0.mx)*g0.s;VB[1]-=(g.my-g0.my)*g0.s;
@@ -344,12 +342,12 @@ svg.addEventListener("pointermove",e=>{
  setVB();
 });
 const up=e=>{
- P.delete(e.pointerId);g0=P.size?{...gesture(),vb:VB.slice()}:null;
+ if(!P.delete(e.pointerId))return;g0=P.size?{...gesture(),vb:VB.slice()}:null;
  if(!P.size){svg.classList.remove("drag");if(moved)later();
-  else if(e.type==="pointerup"){const t=Date.now();if(t-lastTap<300&&!e.target.closest("[data-i]")){const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(2,cx,cy);draw()}lastTap=t}}
+  else if(e.type==="pointerup"&&svg.contains(e.target)){const t=Date.now();if(t-lastTap<300&&!e.target.closest("[data-i]")){const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(2,cx,cy);draw()}lastTap=t}}
 };
-svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
-svg.addEventListener("wheel",e=>{e.preventDefault();const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(Math.exp(-e.deltaY/300),cx,cy);setVB();later()},{passive:false});
+addEventListener("pointerup",up);addEventListener("pointercancel",up);
+svg.addEventListener("wheel",e=>{if(!VB)return;e.preventDefault();const [cx,cy]=toMap(e.clientX,e.clientY);zoomAt(Math.exp(-e.deltaY/300),cx,cy);setVB();later()},{passive:false});
 let rz,rw=innerWidth;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(innerWidth!==rw){rw=innerWidth;resetView()}draw()},150)});
 // zur gewählten Bahn zoomen
 function focusLift(i){
@@ -432,6 +430,7 @@ function snow(){
  const W=D?.lifts?.weather||[];
  $("temps").innerHTML=W.length?`<span style="color:var(--mut)">Bergbahn-Wetter:</span>`+W.map(t=>`<span>${esc(t.name)} <b>${t.t}°</b></span>`).join(""):"";
  $("temps").style.display=W.length?"":"none";$("wind").style.display=$("wind").innerHTML?"":"none";
+ $("ssrc").innerHTML=`SLF-Stationen (IMIS, alle 30 min), dieselben Messwerte wie in WhiteRisk${S.ok===false?` · <span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:""}`;
 }
 // ---- Wetter: MeteoSwiss-Lokalprognose pro Ort (kommt stündlich mit data.json), oben am Berg bis unten im Tal
 const WXA={gw:["eigergletscher","kleinescheidegg","wengen","grindelwald"],fi:["oberlaeger","grindelwald"],mu:["schilthorn","muerren","lauterbrunnen"]};
