@@ -27,6 +27,7 @@
 <meta name="twitter:image" content="https://godinezjoel.github.io/CoreLine/assets/icon-512.png">
 <link rel="icon" type="image/png" href="assets/icon-180.png">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preload" as="fetch" href="data.json" crossorigin>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b1620);--card:light-dark(#fff,#13212d);--ink:light-dark(#0e1a24,#e8eef3);--mut:light-dark(#50606e,#98aab8);--line:light-dark(#d8e0e6,#22333f);--map:light-dark(#dfe8ee,#0f1d28);--ok:#16a34a;--no:light-dark(#c81e1e,#f87171);--pre:light-dark(#a15c00,#fbbf24);--closed:#64748b;--acc:light-dark(#0a5f8f,#5cc0f5);--black:#0e1a24;--gut:8px;--in:21px;--sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -67,7 +68,12 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 <main>
 <style>
 #mapw{position:relative;margin:0 var(--gut) 8px;background:var(--map);border-radius:10px;overflow:hidden}
-#map{display:block;width:100%;height:min(calc(100vw - 16px),68vh);height:min(calc(100vw - 16px),68svh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+#mapw.loading::before{content:"";position:absolute;inset:0;z-index:2;background:linear-gradient(110deg,transparent 25%,light-dark(rgba(255,255,255,.55),rgba(255,255,255,.09)) 50%,transparent 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;pointer-events:none}
+#mapw.loading::after{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:3;border:2.5px solid light-dark(rgba(14,26,36,.15),rgba(232,238,243,.18));border-top-color:var(--acc);border-radius:50%;animation:sp .7s linear infinite;pointer-events:none}
+@keyframes shim{from{background-position:200% 0}to{background-position:-200% 0}}
+.skel{height:58px;border-radius:10px;background:linear-gradient(110deg,var(--card) 25%,var(--line) 50%,var(--card) 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;border:1px solid var(--line)}
+#map{display:block;width:100%;height:min(calc(100vw - 16px),68vh);height:min(calc(100vw - 16px),68svh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:opacity .15s}
+#mapw.loading #map{opacity:.35}
 #map.drag{cursor:grabbing}
 .lift,.pist,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .lift{stroke-width:var(--lw,3px)}
@@ -82,7 +88,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .d.o{background:var(--ok)}.d.c{background:var(--no)}.d.p{background:#f59e0b}
 </style>
-<div id="mapw">
+<div id="mapw" class="loading">
 <svg id="map" role="img" aria-label="Karte der Bahnen, mit zwei Fingern zoomen"></svg>
 <div id="tip" role="status"></div></div>
 
@@ -212,13 +218,24 @@ const norm=s=>String(s).toLowerCase().replace(/\(.*?\)/g,"").replace(/[–—-]/
 const $=id=>document.getElementById(id);
 const svg=$("map"),tip=$("tip");
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(_){}};
-// Panoramen pro Gebiet (lazy geladen: assets/pano-<gebiet>.json)
+// Panoramen pro Gebiet (parallel geladen: WebP + JSON, plus Idle-Prefetch der übrigen Gebiete)
 let D=null,cur="mu",sel=null,ITEMS=[],VB=null,BASE=null,VBK="";
-const PANO={},PANO_LOADING={};
+const PANO={},PANO_LOADING={},IMG_OK={};
+const mapw=$("mapw");
+const updateMapLoad=()=>{mapw.classList.toggle("loading",!(PANO[cur]&&IMG_OK[cur]))};
+function preloadImg(a){
+ if(IMG_OK[a]||IMG_OK[a]===0)return;
+ IMG_OK[a]=0;
+ const im=new Image();
+ im.decoding="async";
+ im.onload=()=>{IMG_OK[a]=1;if(a===cur)updateMapLoad()};
+ im.onerror=()=>{IMG_OK[a]=1;if(a===cur)updateMapLoad()};
+ im.src=`assets/pano-${a}.webp`;
+}
 const kindOf=g=>/standseil/i.test(g)?"rail":/sessel/i.test(g)?"chair":/gondel/i.test(g)?"gondola":/luftseil|seilbahn/i.test(g)?"cable":/lift/i.test(g)?"drag":/bahn/i.test(g)?"rail":"";
 const choose=(c,k)=>c?(c.find(x=>x.k===k)||c[0]):null;
 
- function index(){
+function index(){
  ITEMS=[];
  const A=D?.lifts?.areas||{};
  for(const k of Object.keys(AREA)){
@@ -231,12 +248,19 @@ const pano=()=>PANO[cur]||null;
 const geoOf=it=>choose(pano()?.lifts?.[it.key],it.k);
 const IMG=()=>{const p=pano();return p?[p.w,p.h]:[2400,1744]};
 
-function loadPano(a){
+function loadPano(a,bg){
+ preloadImg(a);
+ if(!bg&&a===cur)updateMapLoad();
  if(PANO[a]||PANO_LOADING[a])return;
  PANO_LOADING[a]=true;
  fetch(`assets/pano-${a}.json`).then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{
   PANO_LOADING[a]=false;
-  if(g){PANO[a]=g;if(a===cur){VBK="";draw();areas()}}
+  if(g){PANO[a]=g;if(a===cur){VBK="";draw();areas();updateMapLoad()}}
+  else if(a===cur)updateMapLoad();
+  if(!bg){
+   const idle=window.requestIdleCallback||(fn=>setTimeout(fn,400));
+   idle(()=>Object.keys(AREA).forEach(k=>{if(k!==a)loadPano(k,true)}));
+  }
  });
 }
 
@@ -333,7 +357,11 @@ function draw(){
  const p=pano();
  if(!VB||VBK!==cur+IMG()[0])resetView();
  setVB();
- if(!p){svg.innerHTML="";return}
+ if(!p){
+  const [W,H]=IMG();
+  svg.innerHTML=`<image href="assets/pano-${cur}.webp" width="${W}" height="${H}"/>`;
+  return;
+ }
  const sc=scaleOf();
  let s=`<image href="${p.img}" width="${p.w}" height="${p.h}"/>`;
  let pistes="";
@@ -431,6 +459,7 @@ const hrTag=(s,to)=>{
  return`<span class="hr">bis ${esc(to)}</span>`;
 };
 function areas(){
+ if(!D){$("areas").innerHTML=`<div class="skel" aria-hidden="true"></div>`;return}
  const A=D?.lifts?.areas||{};
  const k=cur,a=A[k]||{};
  const ord={o:0,p:1,c:2};
@@ -673,8 +702,8 @@ $("tabs").addEventListener("click",e=>{
  draw();areas();snow();weather();cams();
 });
 const savedArea=ls("jf-area");
-if(savedArea&&AREA[savedArea]){setArea(savedArea);manual=true}else loadPano(cur);
-try{const c=ls("jf-data");if(c){D=JSON.parse(c);render()}}catch(_){}
+if(savedArea&&AREA[savedArea]){setArea(savedArea);manual=true}else{loadPano(cur);draw()}
+try{const c=ls("jf-data");if(c){D=JSON.parse(c);render()}else areas()}catch(_){areas()}
 load();
 weather();cams();
 setInterval(()=>{if(document.visibilityState==="visible")load();else stamp()},180000);

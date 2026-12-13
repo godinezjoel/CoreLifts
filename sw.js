@@ -1,4 +1,4 @@
-const CACHE = "cl-v11";
+const CACHE = "cl-v12";
 const SHELL = ["./", "./index.html", "./manifest.json", "./assets/icon-180.png", "./assets/logo.png"];
 
 self.addEventListener("install", e => {
@@ -19,8 +19,8 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  // data.json: network-first, fall back to cache when offline
-  if (url.pathname.endsWith("/data.json")) {
+  // HTML navigation & data.json: network-first so updates appear immediately, falling back to cache offline
+  if (req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html") || url.pathname.endsWith("/data.json")) {
     e.respondWith(
       fetch(req).then(r => {
         if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); }
@@ -30,7 +30,7 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // App shell & assets (HTML, panoramas, pano-*.json): cache-first with background refresh for HTML
+  // Static assets (panoramas, pano-*.json, icons): cache-first for instant 0ms loads, refreshing in background
   e.respondWith(
     caches.match(req).then(hit => {
       const net = fetch(req).then(r => {
