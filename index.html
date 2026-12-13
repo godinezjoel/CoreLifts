@@ -41,14 +41,13 @@ button{font:inherit;color:inherit}
 <body>
 
 <style>
-header{display:flex;align-items:center;gap:8px;padding:10px var(--gut) 6px var(--in)}
+header{display:flex;align-items:center;gap:8px;padding:10px var(--in) 6px var(--in)}
 header .logo{width:28px;height:28px;flex:none}
 @media(prefers-color-scheme:dark){header .logo{filter:invert(1)}}
 header h1{margin:0;font-size:22px;line-height:1.05;font-weight:700}
 #stamp{color:var(--mut);font-size:12.5px;line-height:1.2;margin-left:auto;text-align:right}
 #stamp.err{color:var(--no);font-weight:600}
-#rf{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;display:grid;place-items:center}
-#rf.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@keyframes sp{to{transform:rotate(360deg)}}
 nav{display:flex;gap:4px;padding:0 var(--gut) 6px}
 nav button{flex:1 1 auto;white-space:nowrap;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 12px;height:40px;font-weight:600;font-size:14px;cursor:pointer}
 nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -57,7 +56,7 @@ nav .s{display:none}
 nav button b{margin-left:4px;opacity:.75;font-variant-numeric:tabular-nums}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
-<header><img class="logo" src="assets/logo.png" alt="" width="28" height="28"><h1>CoreLifts</h1><div id="stamp">lädt …</div><button id="rf" type="button" aria-label="Neu laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
+<header><img class="logo" src="assets/logo.png" alt="" width="28" height="28"><h1>CoreLifts</h1><div id="stamp">lädt …</div></header>
 <nav id="tabs" aria-label="Skigebiet">
 <button type="button" data-a="gw" aria-pressed="false"><span class="l">Grindelwald-Wengen</span><span class="s">Wengen</span><b></b></button>
 <button type="button" data-a="fi" aria-pressed="false">First<b></b></button>
@@ -684,7 +683,7 @@ function render(){if(!manual&&D){const d=defArea();if(d!==cur)setArea(d)}index()
 
 let busy=false;
 async function load(){
- if(busy)return;busy=true;$("rf").classList.add("spin");
+ if(busy)return;busy=true;
  try{
   const r=await fetch("data.json",{cache:"no-cache"});
   if(!r.ok)throw new Error(r.status);
@@ -693,9 +692,8 @@ async function load(){
   ls("jf-data",JSON.stringify(j));
   if(changed)render();else stamp();
  }catch(e){if(!D){$("stamp").textContent="offline – keine Daten";$("stamp").className="err"}}
- finally{busy=false;$("rf").classList.remove("spin")}
+ finally{busy=false}
 }
-$("rf").addEventListener("click",load);
 $("tabs").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
  setArea(b.dataset.a);manual=true;ls("jf-area",cur);
