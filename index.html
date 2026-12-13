@@ -80,15 +80,19 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 @media(min-width:820px){#map{max-height:min(62vh,580px)}}
 #mapw.loading #map{opacity:.35}
 #map.drag{cursor:grabbing}
-.lift,.pist,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.lift{stroke-width:var(--lw,3px)}
-.dash{stroke:#fff;stroke-dasharray:5 7}
-.lg.sel .lift{stroke-width:calc(var(--lw,3px) + 1.8px)!important}
+.lift,.case,.pist,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.lift{stroke-width:var(--lw,3.5px)}
+.case{stroke:#fff;stroke-width:calc(var(--lw,3.5px) + 3px);opacity:.92}
+.lift.off{stroke-dasharray:7 5;stroke-linecap:butt}
+.dash{stroke:#fff;stroke-dasharray:5 7;stroke-width:1.2px}
+.lg.sel .lift{stroke-width:calc(var(--lw,3.5px) + 2px)}.lg.sel .case{stroke-width:calc(var(--lw,3.5px) + 6px);opacity:1}
+.pist{stroke-width:1.7px}.pist.ph{stroke:#fff;stroke-width:4px;opacity:.85}
 .hid{fill:none;stroke-linecap:round;stroke-dasharray:2 5;vector-effect:non-scaling-stroke;opacity:.85}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
-.lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.94}.lbl text{fill:var(--ink);font-family:var(--sans);font-weight:600}
+.lbl{cursor:pointer}.lbl rect{stroke:#fff}.lbl text{fill:#fff;font-family:var(--sans);font-weight:650}
+.lbl.on rect{fill:#fff}
 #map:not(.zoomed) #pistes,#map:not(.zoomed) #pnums{display:none}
-.pnum{pointer-events:none}.pnum text{fill:#fff;font-family:var(--sans);font-weight:700;text-anchor:middle}
+.pnum{pointer-events:none}.pnum rect{stroke:#fff}.pnum text{fill:#fff;font-family:var(--sans);font-weight:700;text-anchor:middle}
 #tip{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .d{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
 .d.o{background:var(--ok)}.d.c{background:var(--no)}.d.p{background:#f59e0b}
@@ -227,14 +231,16 @@ footer a:hover{color:var(--acc)}
 <div id="cvs"></div>
 </dialog>
 </main>
-<footer>Anlagenstatus: Live-Daten der Jungfraubahnen sowie adelboden-lenk.ch. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Wetter: MeteoSwiss Open Data. Webcams: Roundshot und Feratel.
+<footer>Anlagenstatus: Live-Daten der Jungfraubahnen sowie adelboden-lenk.ch. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Kartengrund: Geodaten © swisstopo (swissALTI3D, Reliefschattierung, SWISSIMAGE), ESA WorldCover (CC BY 4.0). Wetter: MeteoSwiss Open Data. Webcams: Roundshot und Feratel.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten">Anlagen Adelboden-Lenk</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
 </div>
 
 <script>
 {
 const AREA={gw:{name:"Grindelwald-Wengen"},fi:{name:"Grindelwald-First"},mu:{name:"Mürren-Schilthorn"},ad:{name:"Adelboden-Lenk"}};
-const COL={o:"#16a34a",c:"#dc2626",p:"#f59e0b"},WORD={o:"offen",c:"zu",p:"Vorbereitung"},MARK={o:"✓",c:"✕",p:"◐"};
+// Karte: offen grün, zu grau gestrichelt (Rot gehört den mittleren Pisten), Vorbereitung bernstein.
+// LBL = dunklere Töne für Schild mit weisser Schrift (Kontrast ≥ 4.5:1)
+const COL={o:"#16a34a",c:"#8a929c",p:"#e08a0b"},LBL={o:"#15803d",c:"#5f6873",p:"#b45309"},WORD={o:"offen",c:"zu",p:"Vorbereitung"},MARK={o:"✓",c:"✕",p:"◐"};
 const PC={easy:"#2f7fe0",intermediate:"#e03131",advanced:"#0e1a24",freeride:"#f08c00"};
 const AVC={1:"#ccff66",2:"#ffff00",3:"#ff9900",4:"#ff0000",5:"#9a0000"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -294,20 +300,25 @@ function resetView(){
  VB=BASE.slice();VBK=cur+W;
 }
 const zoomLvl=()=>BASE&&VB?BASE[2]/VB[2]:1;
+// PC: alles sichtbar. Handy: erst Bahnen mit Namen, Pisten und Nummern ab ~1.8-fachem Zoom.
+const WIDE=matchMedia("(min-width:820px)");
 const syncZoom=()=>{
  const z=zoomLvl();
- svg.classList.toggle("zoomed",z>=1.35);
- svg.style.setProperty("--lw",Math.max(1.4,3-(z-1)*.45).toFixed(2)+"px");
+ svg.classList.toggle("zoomed",WIDE.matches||z>=1.8);
+ svg.style.setProperty("--lw",Math.max(2,(WIDE.matches?3.5:3)-(z-1)*.4).toFixed(2)+"px");
 };
+WIDE.addEventListener?.("change",syncZoom);
 const setVB=()=>{svg.setAttribute("viewBox",VB.map(n=>n.toFixed(1)).join(" "));syncZoom()};
 const scaleOf=()=>{const b=svg.getBoundingClientRect();return Math.max(VB[2]/(b.width||360),VB[3]/(b.height||360))};
 
 const CTX=document.createElement("canvas").getContext("2d"),FS=11;
 let lastSc=0;
+// Schilder wie auf den Jungfrau-Plänen: farbiges Schild direkt auf der Linie, flache Linien schräg beschriftet.
+// Fest an Kartenkoordinaten, damit nichts springt; Überlappungen werden weggelassen (längste Bahnen zuerst).
 function labels(s){
  lastSc=s;
- const [W,H]=IMG(),out=[],boxes=[],h=(FS+7)*s,gap=4*s;
- CTX.font=`600 ${FS}px system-ui, sans-serif`;
+ const [W,H]=IMG(),out=[],boxes=[],h=(FS+8)*s;
+ CTX.font=`650 ${FS}px system-ui, sans-serif`;
  const list=[];
  ITEMS.forEach((it,i)=>{
   if(it.a!==cur)return;const c=geoOf(it);if(!c)return;
@@ -317,31 +328,40 @@ function labels(s){
   list.push({it,i,pts,len});
  });
  list.sort((a,b)=>b.len-a.len||a.i-b.i);
+ const angle=(pts,k,w)=>{ // Richtung der Linie rund um Punkt k über etwa eine Schildbreite
+  let a=k,b=k;
+  while(a>0&&Math.hypot(pts[a][0]-pts[k][0],pts[a][1]-pts[k][1])<w/2)a--;
+  while(b<pts.length-1&&Math.hypot(pts[b][0]-pts[k][0],pts[b][1]-pts[k][1])<w/2)b++;
+  let d=Math.atan2(pts[b][1]-pts[a][1],pts[b][0]-pts[a][0])*180/Math.PI;
+  if(d>90)d-=180;else if(d<=-90)d+=180;
+  return Math.abs(d)<=35?d:0;
+ };
  const place=(pts,w,free)=>{
-  for(const f of [.5,.35,.65,.2,.8,.1,.9]){
-   const [x,y]=pts[Math.min(pts.length-1,Math.floor(f*pts.length))];
-   for(const dy of [-(h/2+gap),h/2+gap]){
-    const bx=[x-w/2,y+dy-h/2,x+w/2,y+dy+h/2];
+  for(const f of [.5,.38,.62,.26,.74,.15,.85]){
+   const k=Math.min(pts.length-1,Math.floor(f*pts.length)),[x,y]=pts[k],d=angle(pts,k,w),r=d*Math.PI/180;
+   const bw=w*Math.abs(Math.cos(r))+h*Math.abs(Math.sin(r)),bh=w*Math.abs(Math.sin(r))+h*Math.abs(Math.cos(r));
+   for(const off of d?[0]:[0,-(h/2+3*s),h/2+3*s]){
+    const bx=[x-bw/2,y+off-bh/2,x+bw/2,y+off+bh/2];
     if(bx[0]<0||bx[1]<0||bx[2]>W||bx[3]>H)continue;
     if(free&&boxes.some(o=>bx[0]<o[2]+2*s&&bx[2]>o[0]-2*s&&bx[1]<o[3]+2*s&&bx[3]>o[1]-2*s))continue;
-    return [x,y+dy];
+    return {x,y:y+off,d,bx};
    }
   }
   return null;
  };
- const tag=(i,it,[x,y],text,w,on)=>{
-  const x0=x-w/2,col=COL[it.s]||"#dc2626",mk=MARK[it.s]||"";
-  return `<g class="lbl${on?" on":""}" data-i="${i}"><rect x="${x0.toFixed(1)}" y="${(y-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(4*s).toFixed(1)}"${on?` style="stroke:${col};stroke-width:${(2*s).toFixed(1)};opacity:1"`:""}/><text x="${(x0+5*s).toFixed(1)}" y="${(y+FS*.36*s).toFixed(1)}" font-size="${(FS*s).toFixed(1)}" style="fill:${col}">${mk}</text><text x="${(x0+16*s).toFixed(1)}" y="${(y+FS*.36*s).toFixed(1)}" font-size="${(FS*s).toFixed(1)}">${esc(text)}</text></g>`;
+ const tag=(i,it,at,text,w,on)=>{
+  const col=LBL[it.s]||LBL.c,mk=MARK[it.s]||"";
+  return `<g class="lbl${on?" on":""}" data-i="${i}" transform="translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})${at.d?` rotate(${at.d.toFixed(1)})`:""}"><rect x="${(-w/2).toFixed(1)}" y="${(-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h/2).toFixed(1)}" style="${on?`stroke:${col};`:`fill:${col};`}stroke-width:${((on?2:1.5)*s).toFixed(1)}"/><text x="${(-w/2+7*s).toFixed(1)}" y="${(FS*.36*s).toFixed(1)}" font-size="${(FS*s).toFixed(1)}"${on?` style="fill:${col}"`:""}>${mk} ${esc(text)}</text></g>`;
  };
  let selTag="";
  for(const {it,i,pts} of list){
-  const name=it.n.replace(/\s*\(.*?\)/g,""),w=(CTX.measureText(name).width+22)*s;
+  const name=it.n.replace(/\s*\(.*?\)/g,""),mk=MARK[it.s]||"",w=(CTX.measureText(mk+" "+name).width+14)*s;
   let at=place(pts,w,true);
-  if(at){boxes.push([at[0]-w/2,at[1]-h/2,at[0]+w/2,at[1]+h/2]);if(sel!==i)out.push(tag(i,it,at,name,w,false))}
+  if(at){boxes.push(at.bx);if(sel!==i)out.push(tag(i,it,at,name,w,false))}
   if(sel===i){
-   const t=name+" · "+(WORD[it.s]||"?"),wt=(CTX.measureText(t).width+22)*s;
+   const t=name+" · "+(WORD[it.s]||"?"),wt=(CTX.measureText(mk+" "+t).width+14)*s;
    at=at||place(pts,w,false);
-   if(at){at=[Math.min(Math.max(at[0],wt/2),W-wt/2),at[1]];selTag=tag(i,it,at,t,wt,true)}
+   if(at){at={...at,x:Math.min(Math.max(at.x,wt/2),W-wt/2)};selTag=tag(i,it,at,t,wt,true)}
   }
  }
  return out.join("")+selTag;
@@ -369,7 +389,7 @@ function pisteNums(p,s){
   if(boxes.some(o=>bx[0]<o[2]+3*s&&bx[2]>o[0]-3*s&&bx[1]<o[3]+3*s&&bx[3]>o[1]-3*s))continue;
   seen.add(key);boxes.push(bx);
   const col=PC[q.d]||PC.intermediate;
-  out.push(`<g class="pnum"><rect x="${(x-w/2).toFixed(1)}" y="${(y-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h/2).toFixed(1)}" fill="${col}"/><text x="${x.toFixed(1)}" y="${(y+fs*.36).toFixed(1)}" font-size="${fs.toFixed(1)}">${esc(q.r)}</text></g>`);
+  out.push(`<g class="pnum"><rect x="${(x-w/2).toFixed(1)}" y="${(y-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h/2).toFixed(1)}" fill="${col}" stroke-width="${(1.2*s).toFixed(1)}"/><text x="${x.toFixed(1)}" y="${(y+fs*.36).toFixed(1)}" font-size="${fs.toFixed(1)}">${esc(q.r)}</text></g>`);
  }
  return out.join("");
 }
@@ -385,17 +405,21 @@ function draw(){
  }
  const sc=scaleOf();
  let s=`<image href="${p.img}" width="${p.w}" height="${p.h}"/>`;
- let pistes="";
- for(const q of p.pistes){const dd=runs(q.p,1);if(dd)pistes+=`<path class="pist" d="${dd}" style="stroke:${PC[q.d]||PC.intermediate};stroke-width:1.4px"/>`}
+ // Pisten: ein weisser Saum unter allem, dann ein Pfad pro Schwierigkeit (wenige DOM-Knoten)
+ let halo="";const byD={};
+ for(const q of p.pistes){const dd=runs(q.p,1);if(!dd)continue;halo+=dd;byD[q.d]=(byD[q.d]||"")+dd}
+ let pistes=halo?`<path class="pist ph" d="${halo}"/>`:"";
+ for(const d in byD)pistes+=`<path class="pist" d="${byD[d]}" style="stroke:${PC[d]||PC.intermediate}"/>`;
  let lifts="",top="";
  ITEMS.forEach((it,i)=>{
+  if(it.a!==cur)return;
   const c=geoOf(it);if(!c)return;
-  const col=COL[it.s]||"#dc2626";
+  const col=COL[it.s]||COL.c,off=it.s!=="o"&&it.s!=="p"?" off":"";
   let t="";
   for(const part of c.p){
-   const vis=runs(part,1),hid=it.a===cur?runs(part,0):"";
-   if(hid)t+=`<path class="hid" d="${hid}" style="stroke:${col};stroke-width:1.4px"/>`;
-   if(vis)t+=`<path class="lift" d="${vis}" style="stroke:${col}"/>${c.k==="rail"?`<path class="dash" d="${vis}" style="stroke-width:1px"/>`:""}`;
+   const vis=runs(part,1),hid=runs(part,0);
+   if(hid)t+=`<path class="hid" d="${hid}" style="stroke:${col};stroke-width:1.6px"/>`;
+   if(vis)t+=`<path class="case" d="${vis}"/><path class="lift${off}" d="${vis}" style="stroke:${col}"/>${c.k==="rail"&&!off?`<path class="dash" d="${vis}"/>`:""}`;
    if(vis||hid)t+=`<path class="hit" data-i="${i}" d="${vis+hid}"/>`;
   }
   if(!t)return;

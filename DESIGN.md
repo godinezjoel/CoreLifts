@@ -10,7 +10,7 @@ CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app designed for
 - **One accent color:** Alpine blue (`#0b66c3`) reserved strictly for interactive focus, fresh-snow highlights, and links — never decorative washes or gradients.
 - **No emojis:** All weather, snow, wind, and UI indicators use authored monochrome SVG icons on a consistent `24×24` viewBox with `1.75px` rounded strokes.
 - **No eyebrows:** Never place uppercase tracked-out kicker/eyebrow labels above headings or groups. Use sentence case and weight/size hierarchy instead.
-- **Map stays untouched:** The panorama map retains its bright alpine terrain, green/red/yellow lift lines, always-visible lift labels, and zoom-in piste/number overlays.
+- **Map:** Bright winter panorama rendered from swisstopo data (swissALTI3D, relief shading, SWISSIMAGE), kept plain like the official Jungfrau plans. Lifts are thick lines with a white casing (open green, prep amber, closed grey dashed) and a status-coloured name pill sitting on the line (tilted along flat lines, always with `✓`/`✕`/`◐`). Pistes are thin difficulty-coloured lines with a white halo plus number badges. Only the current area is drawn. Desktop (`≥ 820px`) shows everything; phones show lifts and names first and reveal pistes and numbers from ~1.8× zoom.
 
 ---
 
