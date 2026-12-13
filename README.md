@@ -18,6 +18,6 @@ Hinweis: GitHub-Cronjobs sind "best effort" (oft 5–15 min Verzögerung) und pa
 ## Karte
 Pro Gebiet ein Panorama aus demselben Blickwinkel wie der offizielle Pistenplan (GW von Nordwesten auf die Eiger-Nordwand, First von Süden, Mürren von Osten, Adelboden-Lenk von Norden auf den Wildstrubel). Bild und Linien sind aus echten Daten gerechnet, nur der Blickwinkel ist übernommen.
 - **Linien** (Bahnen, Zahnradbahnen, Pisten mit Schwierigkeit): OpenStreetMap über Overture Maps, gebaut mit `scripts/geo.py` → `data/geo.json`.
-- **Panoramen**: `scripts/panorama.py` rendert aus swisstopo-Daten (swissALTI3D-Höhen, Reliefschattierung und SWISSIMAGE für Fels- und Waldstruktur) plus ESA WorldCover (Wald, Gletscher) `assets/pano-*.webp` und projiziert die Linien mit derselben Kamera nach `assets/pano.json` (verdeckte Stücke und Tunnel werden gestrichelt gezeichnet).
+- **Karten**: `scripts/panorama.py` rendert flache, gedrehte Reliefkarten (2D, von oben) aus swisstopo-Daten (swissALTI3D-Höhen, Reliefschattierung und SWISSIMAGE für Fels- und Waldstruktur) plus ESA WorldCover (Wald, Gletscher) `assets/pano-*.webp` und legt die Linien exakt darüber in `assets/pano-*.json` (Tunnel werden gestrichelt gezeichnet).
 - Diese Skripte laufen nur bei Bedarf lokal (`pip install numpy pillow requests pyarrow shapely networkx rasterio`), nicht im Actions-Job.
   Der Live-Status kommt weiterhin alle paar Minuten aus dem PDF und färbt die Linien ein.
