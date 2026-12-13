@@ -2,7 +2,7 @@
 
 Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwald-First**, **Mürren-Schilthorn** und **Adelboden-Lenk** offen sind, mit Karte (Zoom mit zwei Fingern), echten Bahn- und Pistenlinien, Wetter mit Vorhersage, gemessenen Schneehöhen und Webcams.
 
-**App:** https://godinezjoel.github.io/CoreLine/ (auf dem iPhone: Teilen → Zum Home-Bildschirm)
+**App:** https://godinezjoel.github.io/CoreLifts/ (auf dem iPhone: Teilen → Zum Home-Bildschirm)
 
 ## Wie es funktioniert
 - Keine Datenbank, kein Server. Ein GitHub-Actions-Job (`.github/workflows/update.yml`) läuft alle ~5 Minuten,
