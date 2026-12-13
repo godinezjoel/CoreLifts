@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1620">
+<meta name="theme-color" content="#f5f6f7">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
 <title>CoreLifts</title>
 <meta name="description" content="CoreLifts: Welche Bahnen in Grindelwald-Wengen, Grindelwald-First, Mürren-Schilthorn und Adelboden-Lenk gerade offen sind. Mit Panoramakarte, MeteoSwiss-Wetter, Schnee und Webcams.">
@@ -29,34 +29,39 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preload" as="fetch" href="data.json" crossorigin>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b1620);--card:light-dark(#fff,#13212d);--ink:light-dark(#0e1a24,#e8eef3);--mut:light-dark(#50606e,#98aab8);--line:light-dark(#d8e0e6,#22333f);--map:light-dark(#dfe8ee,#0f1d28);--ok:#16a34a;--no:light-dark(#c81e1e,#f87171);--pre:light-dark(#a15c00,#fbbf24);--closed:#64748b;--acc:light-dark(#0a5f8f,#5cc0f5);--black:#0e1a24;--gut:8px;--in:21px;--sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+:root{color-scheme:light;--bg:#f5f6f7;--surface:#ffffff;--surface-2:#eef0f2;--line:#e2e5e9;--ink:#111418;--ink-2:#59616b;--ink-3:#838c96;--acc:#0b66c3;--ok:#16a34a;--no:#dc2626;--pre:#b45309;--map:#eaedf0;--r-lg:10px;--r-md:6px;--r-sm:4px;--pad:12px;--ease:cubic-bezier(.22,1,.36,1);--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 var(--sans);overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-body{hanging-punctuation:first}
-h1,h2,h3,.n{font-family:var(--sans);letter-spacing:-.01em}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,h3{font-family:var(--sans);letter-spacing:-.02em;font-weight:600}
 button{font:inherit;color:inherit}
+::selection{background:color-mix(in srgb,var(--acc) 18%,transparent)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.shell{max-width:1040px;margin:0 auto;padding:0 var(--pad)}
+@media(min-width:820px){:root{--pad:20px}}
 </style>
 </head>
 <body>
 
 <style>
-header{display:flex;align-items:center;gap:8px;padding:10px var(--in) 6px var(--in)}
-header .logo{width:28px;height:28px;flex:none}
-@media(prefers-color-scheme:dark){header .logo{filter:invert(1)}}
-header h1{margin:0;font-size:22px;line-height:1.05;font-weight:700}
-#stamp{color:var(--mut);font-size:12.5px;line-height:1.2;margin-left:auto;text-align:right}
+header{display:flex;align-items:center;gap:8px;padding:12px 0 8px}
+header .logo{width:24px;height:24px;flex:none}
+header h1{margin:0;font-size:19px;line-height:1.1;font-weight:700;letter-spacing:-.025em}
+#stamp{color:var(--ink-2);font-size:12px;line-height:1.2;margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
 #stamp.err{color:var(--no);font-weight:600}
 @keyframes sp{to{transform:rotate(360deg)}}
-nav{display:flex;gap:4px;padding:0 var(--gut) 6px}
-nav button{flex:1 1 auto;white-space:nowrap;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 12px;height:40px;font-weight:600;font-size:14px;cursor:pointer}
-nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@keyframes reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+nav{display:flex;gap:2px;padding:3px;margin:0 0 8px;background:var(--surface-2);border-radius:var(--r-md)}
+nav button{flex:1 1 auto;white-space:nowrap;border:0;background:transparent;border-radius:var(--r-sm);padding:0 6px;height:38px;font-weight:500;font-size:13.5px;color:var(--ink-2);cursor:pointer;transition:background .16s var(--ease),color .16s var(--ease),box-shadow .16s var(--ease),transform .12s var(--ease)}
+nav button:active{transform:scale(.985)}
+nav button[aria-pressed=true]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(17,20,24,.08)}
 nav .s{display:none}
-@media(max-width:480px){nav .l{display:none}nav .s{display:inline}nav button{padding:0 7px;font-size:13px}nav button b{margin-left:3px}}
-nav button b{margin-left:4px;opacity:.75;font-variant-numeric:tabular-nums}
+@media(max-width:560px){nav .l{display:none}nav .s{display:inline}nav button{padding:0 5px;font-size:12px}nav button b{margin-left:2px}}
+nav button b{margin-left:4px;font-weight:500;color:var(--ink-3);font-variant-numeric:tabular-nums}
+nav button[aria-pressed=true] b{color:var(--ink-2)}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
-<header><img class="logo" src="assets/logo.png" alt="" width="28" height="28"><h1>CoreLifts</h1><div id="stamp">lädt …</div></header>
+<div class="shell">
+<header><img class="logo" src="assets/logo.png" alt="" width="24" height="24"><h1>CoreLifts</h1><div id="stamp">lädt …</div></header>
 <nav id="tabs" aria-label="Skigebiet">
 <button type="button" data-a="gw" aria-pressed="false"><span class="l">Grindelwald-Wengen</span><span class="s">Wengen</span><b></b></button>
 <button type="button" data-a="fi" aria-pressed="false">First<b></b></button>
@@ -66,12 +71,13 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 
 <main>
 <style>
-#mapw{position:relative;margin:0 var(--gut) 8px;background:var(--map);border-radius:10px;overflow:hidden}
-#mapw.loading::before{content:"";position:absolute;inset:0;z-index:2;background:linear-gradient(110deg,transparent 25%,light-dark(rgba(255,255,255,.55),rgba(255,255,255,.09)) 50%,transparent 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;pointer-events:none}
-#mapw.loading::after{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:3;border:2.5px solid light-dark(rgba(14,26,36,.15),rgba(232,238,243,.18));border-top-color:var(--acc);border-radius:50%;animation:sp .7s linear infinite;pointer-events:none}
+#mapw{position:relative;margin:0 0 8px;background:var(--map);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+#mapw.loading::before{content:"";position:absolute;inset:0;z-index:2;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.65) 50%,transparent 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;pointer-events:none}
+#mapw.loading::after{content:"";position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;z-index:3;border:2px solid rgba(17,20,24,.12);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;pointer-events:none}
 @keyframes shim{from{background-position:200% 0}to{background-position:-200% 0}}
-.skel{height:58px;border-radius:10px;background:linear-gradient(110deg,var(--card) 25%,var(--line) 50%,var(--card) 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;border:1px solid var(--line)}
-#map{display:block;width:100%;height:min(calc(100vw - 16px),68vh);height:min(calc(100vw - 16px),68svh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:opacity .15s}
+.skel{height:64px;border-radius:var(--r-lg);background:linear-gradient(110deg,var(--surface) 25%,var(--surface-2) 50%,var(--surface) 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;border:1px solid var(--line)}
+#map{display:block;width:100%;height:min(calc(100vw - 24px),64vh);height:min(calc(100vw - 24px),64svh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:opacity .16s var(--ease)}
+@media(min-width:820px){#map{height:min(58vh,540px)}}
 #mapw.loading #map{opacity:.35}
 #map.drag{cursor:grabbing}
 .lift,.pist,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
@@ -80,109 +86,124 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .lg.sel .lift{stroke-width:calc(var(--lw,3px) + 1.8px)!important}
 .hid{fill:none;stroke-linecap:round;stroke-dasharray:2 5;vector-effect:non-scaling-stroke;opacity:.85}
 .hit{fill:none;stroke:transparent;stroke-width:22px;vector-effect:non-scaling-stroke;cursor:pointer}
-.lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.94}.lbl text{fill:var(--black);font-family:var(--sans);font-weight:600}
+.lbl{cursor:pointer}.lbl rect{fill:#fff;opacity:.94}.lbl text{fill:var(--ink);font-family:var(--sans);font-weight:600}
 #map:not(.zoomed) #pistes,#map:not(.zoomed) #pnums{display:none}
 .pnum{pointer-events:none}.pnum text{fill:#fff;font-family:var(--sans);font-weight:700;text-anchor:middle}
 #tip{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.d{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.d{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
 .d.o{background:var(--ok)}.d.c{background:var(--no)}.d.p{background:#f59e0b}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
+.stack{display:grid;gap:8px}
+@media(min-width:820px){.grid{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:12px}.stack{gap:12px}}
 </style>
 <div id="mapw" class="loading">
 <svg id="map" role="img" aria-label="Karte der Bahnen, mit zwei Fingern zoomen"></svg>
 <div id="tip" role="status"></div></div>
 
+<div class="grid">
 <style>
-#areas{display:grid;gap:8px;padding:0 8px 8px}
-.ac{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.ah{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;margin:-4px -4px 0;padding:4px;border-radius:6px;border:0;background:none;width:calc(100% + 8px);text-align:left;-webkit-tap-highlight-color:transparent}
-.ah h2{margin:0 auto 0 0;font-size:20px;line-height:1.15}
-.ah h2 small{display:block;font:500 12px var(--sans);color:var(--mut);margin-top:2px}
-.chev{flex:none;width:10px;height:10px;border:solid var(--mut);border-width:0 2.5px 2.5px 0;transform:translateY(2px) rotate(-135deg);transition:transform .15s}
-.shut .chev{transform:translateY(-3px) rotate(45deg)}
+#areas{display:grid;gap:8px}
+.ac{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px}
+.ah{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;margin:-4px -6px 0;padding:4px 6px;border-radius:var(--r-md);border:0;background:none;width:calc(100% + 12px);min-height:44px;text-align:left;-webkit-tap-highlight-color:transparent;transition:background .15s var(--ease)}
+.ah:hover{background:var(--bg)}
+.ah h2{margin:0 auto 0 0;font-size:16px;line-height:1.2}
+.ah h2 small{display:block;font:500 12px var(--sans);color:var(--ink-2);margin-top:1px;letter-spacing:0}
+.chev{flex:none;width:8px;height:8px;border:solid var(--ink-3);border-width:0 1.75px 1.75px 0;transform:translateY(2px) rotate(-135deg);transition:transform .18s var(--ease)}
+.shut .chev{transform:translateY(-2px) rotate(45deg)}
 .shut .body{display:none}
-.shut .bar{margin-bottom:2px}
-.big{font:700 28px/1 var(--sans);white-space:nowrap;font-variant-numeric:tabular-nums}
-.big small{font-size:15px;color:var(--mut);font-weight:600}
-.bar{height:6px;background:var(--line);border-radius:3px;margin:6px 0 8px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--ok)}
-.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px}
-.kv div{line-height:1.2}
-.kv b{display:block;font:700 18px var(--sans);white-space:nowrap;font-variant-numeric:tabular-nums}
-.kv b small{font-size:13px;color:var(--mut)}
-.kv span{font-size:12px;color:var(--mut)}
-.av{display:inline-block;min-width:22px;padding:0 5px;border-radius:4px;color:var(--black);text-align:center}
-.note{font-size:13px;color:var(--mut);margin:8px 0 0;border-left:3px solid var(--acc);padding-left:8px}
-.grp{margin-top:10px}
-.grp h3{margin:0 0 2px;font-size:13px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
-.ls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;margin:0;padding:0;list-style:none}
-.ls li{display:flex;align-items:center;border-radius:6px}
-.ls li>button,.ls li>.row{display:flex;align-items:center;gap:7px;width:100%;min-height:44px;padding:6px;margin:0 -6px;border:0;background:none;text-align:left;font-size:14.5px;line-height:1.2;border-radius:6px}
+.ac:not(.shut) .body{animation:reveal .18s var(--ease)}
+.shut .bar{margin-bottom:0}
+.big{font:700 22px/1 var(--sans);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.big small{font-size:13px;color:var(--ink-2);font-weight:500}
+.bar{height:4px;background:var(--surface-2);border-radius:2px;margin:8px 0 12px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:2px;transition:width .28s var(--ease)}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.kv div{background:var(--bg);border-radius:var(--r-md);padding:8px 8px 7px;line-height:1.2}
+.kv b{display:block;font:700 16px/1.15 var(--sans);white-space:nowrap;font-variant-numeric:tabular-nums}
+.kv b small{font-size:12px;color:var(--ink-2);font-weight:500}
+.kv span{display:block;margin-top:2px;font-size:11.5px;color:var(--ink-2)}
+.av{display:inline-block;min-width:20px;padding:0 5px;border-radius:var(--r-sm);color:var(--ink);text-align:center;font-size:14px;line-height:1.25}
+.note{font-size:13px;line-height:1.45;color:var(--ink-2);margin:10px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-md)}
+.grp{margin-top:12px}
+.grp h3{margin:0 0 2px;font-size:13px;color:var(--ink-2);font-weight:600;letter-spacing:0}
+.ls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin:0;padding:0;list-style:none}
+.ls li{display:flex;align-items:center;border-bottom:1px solid var(--surface-2)}
+.ls li:last-child{border-bottom:0}
+.ls li>button,.ls li>.row{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 4px;margin:0 -4px;border:0;background:none;text-align:left;font-size:14px;font-weight:500;line-height:1.25;border-radius:var(--r-sm);transition:background .14s var(--ease)}
 .ls li>button{cursor:pointer}
-.ls li.c{color:var(--mut)}
-.ls .st,.ls .hr{margin-left:auto;padding-left:6px;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.ls .hr{color:var(--mut);font-weight:500}.ls .hr.soon{color:var(--pre);font-weight:700}
-.ls li.hl>button{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--ink)}
-details{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
-summary{cursor:pointer;font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center;gap:6px;list-style:none}
+.ls li>button:hover{background:var(--bg)}
+.ls li.c{color:var(--ink-2);font-weight:400}
+.ls .hr{margin-left:auto;padding-left:6px;font-size:12px;font-weight:500;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ls .hr.soon{color:var(--pre);font-weight:600}
+.ls li.hl>button{background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--ink)}
+details{margin-top:10px;border-top:1px solid var(--line);padding-top:4px}
+details[open]>*:not(summary){animation:reveal .18s var(--ease)}
+summary{cursor:pointer;font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}
 summary::-webkit-details-marker{display:none}
-summary::after{content:"";margin-left:auto;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+summary::after{content:"";margin-left:auto;width:7px;height:7px;border:solid var(--ink-3);border-width:0 1.75px 1.75px 0;transform:translateY(-2px) rotate(45deg);transition:transform .18s var(--ease)}
 details[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
-summary span{color:var(--mut);font-weight:500}
-@media(max-width:440px){.ls{grid-template-columns:minmax(0,1fr)}.kv b{font-size:16px}}
+summary span{color:var(--ink-2);font-weight:500;font-size:13px;font-variant-numeric:tabular-nums}
+@media(max-width:460px){.ls{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <div id="areas"></div>
 
 <style>
-.box{margin:0 8px 8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.box>summary{min-height:36px;flex-wrap:wrap;gap:2px 10px}
-.box>summary h2{margin:0;font-size:18px}
-.box>summary span{font-size:13.5px}
-.wb{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--pre) 20%,transparent);color:var(--pre);margin-left:4px;font-variant-numeric:tabular-nums}
-.wb.hi{background:color-mix(in srgb,var(--no) 20%,transparent);color:var(--no)}
+.box{margin:0;border-top:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:4px 14px}
+.box[open]{padding-bottom:12px}
+.box>summary{min-height:48px;flex-wrap:wrap;gap:4px 8px}
+.box>summary h2{margin:0;font-size:16px;font-weight:600}
+.box>summary>span{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.box .sub{font-size:12px;color:var(--ink-3);margin:8px 0 0;line-height:1.4}
+.box .sub a{color:var(--ink-2)}
+.icw{display:inline-flex;align-items:center;justify-content:center;color:var(--ink);flex:none}
+.icw svg{display:block}
+.wb{display:inline-flex;align-items:center;padding:1px 6px;border-radius:var(--r-sm);font-size:11.5px;font-weight:600;background:color-mix(in srgb,var(--pre) 12%,transparent);color:var(--pre);font-variant-numeric:tabular-nums}
+.wb.hi{background:color-mix(in srgb,var(--no) 12%,transparent);color:var(--no)}
 .wg{color:var(--pre);font-weight:600}.wg.hi{color:var(--no);font-weight:700}
-.box[open]>summary{margin-bottom:4px}
-.box .sub{font-size:12px;color:var(--mut);margin:0 0 4px}
-.box .sub a{color:var(--mut)}
-.wn{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
-.wn .nm{font-weight:600;line-height:1.15}.wn .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
-.wi{font-size:26px;line-height:1}
-.fc{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto) auto;gap:6px 10px;align-items:center;font-size:13.5px}
+.wn{display:grid;grid-template-columns:minmax(0,1fr) 28px auto;gap:4px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--surface-2)}
+.wn .nm{font-weight:600;font-size:14px;line-height:1.25}.wn .nm span{display:block;font-size:12px;color:var(--ink-2);font-weight:400;margin-top:1px}
+.wi{display:grid;place-items:center;color:var(--ink)}
+.fc{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto) auto;gap:8px 10px;align-items:center;font-size:13px;padding-top:4px}
 .fc .c{text-align:center}
-.fc .sl{display:flex;align-items:center;gap:3px;justify-content:center;white-space:nowrap}
-.fc .past{opacity:.4}
-.fc .h{font-size:11.5px;color:var(--mut)}
-.fc b{font-size:14.5px;font-variant-numeric:tabular-nums}
-.fc .ic{font-size:18px;line-height:1}
-.fc .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.cam{padding:8px 0;border-top:1px solid var(--line)}
-.cam h3{margin:0 0 5px;font-size:15px;display:flex;gap:8px;align-items:baseline}
-.cam h3 small{color:var(--mut);font:500 12px var(--sans)}
-.cam h3 .ct{margin-left:auto;font:500 12px var(--sans);color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
-.cam .im{overflow-x:auto;overflow-y:hidden;border-radius:8px;background:var(--line);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.fc .sl{display:flex;align-items:center;gap:4px;justify-content:center;white-space:nowrap}
+.fc .past{opacity:.38}
+.fc .h{font-size:11.5px;color:var(--ink-3);font-weight:500}
+.fc b{font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.fc .ic{display:inline-flex;color:var(--ink-2)}
+.fc .r{text-align:right;white-space:nowrap;font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.sr{display:grid;grid-template-columns:minmax(0,1fr) 76px auto;gap:8px 10px;align-items:center;padding:9px 0;border-top:1px solid var(--surface-2)}
+.sr .nm{font-weight:600;font-size:14px;line-height:1.25}.sr .nm span{display:block;font-size:12px;color:var(--ink-2);font-weight:400;font-variant-numeric:tabular-nums}
+.sbar{height:4px;background:var(--surface-2);border-radius:2px;overflow:hidden}
+.sbar i{display:block;height:100%;background:var(--ink);border-radius:2px;transition:width .28s var(--ease)}
+.sv{text-align:right;line-height:1.2}
+.sv b{font:600 18px/1.1 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sv div{font-size:12px;color:var(--ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.sv .up{color:var(--acc);font-weight:600}
+.cam{padding:10px 0;border-top:1px solid var(--surface-2)}
+.cam h3{margin:0 0 6px;font-size:14px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+.cam h3 small{color:var(--ink-2);font:400 12px var(--sans)}
+.cam h3 .ct{margin-left:auto;font:500 12px var(--sans);color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cam .im{overflow-x:auto;overflow-y:hidden;border-radius:var(--r-md);background:var(--surface-2);scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 .cam .imb{display:block;min-width:100%;padding:0;border:0;background:none;cursor:pointer}
-.cam img{display:block;height:180px;width:auto;min-width:100%;object-fit:cover}
-.cam .off{display:none;padding:20px 10px;color:var(--ink);font-size:13px;text-align:center}
+.cam img{display:block;height:168px;width:auto;min-width:100%;object-fit:cover}
+.cam .off{display:none;padding:20px 10px;color:var(--ink-2);font-size:13px;text-align:center}
 .cam.err .imb{display:none}.cam.err .off{display:block}
 #camv{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff;overflow:hidden}
 #camv::backdrop{background:#000}
-#camv .cvbar{position:fixed;inset:0 0 auto 0;z-index:2;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 12px 16px 16px;background:linear-gradient(rgba(0,0,0,.75),transparent);pointer-events:none}
+#camv .cvbar{position:fixed;inset:0 0 auto 0;z-index:2;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 12px 16px 16px;background:linear-gradient(rgba(0,0,0,.72),transparent);pointer-events:none}
 #camv .cvbar>*{pointer-events:auto}
 #camv .meta{margin-right:auto;line-height:1.25}
-#camv .meta strong{display:block;font-size:16px}
-#camv .meta span{font-size:12.5px;color:#cbd5e1;font-variant-numeric:tabular-nums}
-#camv .x{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.32);background:rgba(0,0,0,.55);color:#fff;font-size:20px;cursor:pointer;display:grid;place-items:center}
+#camv .meta strong{display:block;font-size:15px}
+#camv .meta span{font-size:12px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+#camv .x{width:44px;height:44px;flex:none;border-radius:var(--r-md);border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.55);color:#fff;cursor:pointer;display:grid;place-items:center}
 #cvs{width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;background-color:#000;background-repeat:repeat-x;background-position:0 50%;display:grid;place-items:center}
 #cvs.drag{cursor:grabbing}
 #cvs img.flat{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
-.sr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
-.sr .nm{font-weight:600;line-height:1.15}.sr .nm span{display:block;font-size:12px;color:var(--mut);font-weight:400}
-.sv{text-align:right;line-height:1.1}
-.sv b{font:700 22px var(--sans);font-variant-numeric:tabular-nums}
-.sv div{font-size:12.5px;color:var(--mut);white-space:nowrap}
-.sv .up{color:var(--acc);font-weight:600}
-footer{padding:4px var(--in) 22px;font-size:12px;color:var(--mut)}
-footer a{color:var(--acc)}
+footer{padding:16px 0 28px;font-size:12px;line-height:1.5;color:var(--ink-3)}
+footer a{color:var(--ink-2);text-underline-offset:2px}
+footer a:hover{color:var(--acc)}
 </style>
+<div class="stack">
 <details id="wx" class="box">
 <summary><h2>Wetter</h2><span id="wsum"></span></summary>
 <div id="wnow"></div>
@@ -198,13 +219,16 @@ footer a{color:var(--acc)}
 <summary><h2>Webcams</h2><span id="csum"></span></summary>
 <div id="clist"></div>
 </details>
+</div>
+</div>
 <dialog id="camv" aria-label="Webcam-Ansicht">
-<div class="cvbar"><div class="meta"><strong id="cvn"></strong><span id="cvt"></span></div><button type="button" class="x" id="cvx" aria-label="Schliessen">✕</button></div>
+<div class="cvbar"><div class="meta"><strong id="cvn"></strong><span id="cvt"></span></div><button type="button" class="x" id="cvx" aria-label="Schliessen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
 <div id="cvs"></div>
 </dialog>
 </main>
-<footer>Anlagenstatus: Live-Daten der Jungfraubahnen sowie adelboden-lenk.ch. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0; Neuschnee 24 h ist vom SLF modelliert. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Panorama: eigene Darstellung aus Terrain Tiles (AWS Open Data) und ESA WorldCover 2021 (CC BY 4.0), Blickwinkel wie die offiziellen Pistenpläne. Wetter: Quelle MeteoSwiss (Open Data, Lokalprognosen). Webcams: Jungfraubahnen, Schilthornbahn und Adelboden-Lenk über Roundshot und Feratel. Aktualisierung alle ~5–10 min per GitHub Actions.
+<footer>Anlagenstatus: Live-Daten der Jungfraubahnen sowie adelboden-lenk.ch. Schnee und Wind: SLF Measurement API (IMIS), CC BY 4.0. Bahn- und Pistenlinien: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Wetter: MeteoSwiss Open Data. Webcams: Roundshot und Feratel.
 <br><a href="https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/">Pistenbericht jungfrau.ch</a> · <a href="https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten">Anlagen Adelboden-Lenk</a> · <a href="https://whiterisk.ch">WhiteRisk</a> · <a href="https://www.slf.ch/de/lawinenbulletin-und-schneesituation/">Lawinenbulletin</a></footer>
+</div>
 
 <script>
 {
@@ -498,21 +522,49 @@ function snow(){
  const hsTop=a.snow!=null?a.snow:(rows.find(s=>s.hs!=null)?.hs??null);
  $("ssum").textContent=[q,hsTop!=null?`${hsTop} cm`:null].filter(Boolean).join(" · ");
  const man=(S.manual||[]).filter(f).filter(m=>m.hs!=null);
- const row=(s,hs)=>{const hn=s.hn!=null?Math.round(s.hn):0;return `<div class="sr"><div class="nm">${esc(s.name)}<span>${s.elev} m</span></div><div class="sv"><b>${hs} cm</b> <small style="color:var(--mut);font-size:12px">gesamt</small>${hn>0?`<div><span class="up">${hn} cm Neuschnee</span></div>`:""}</div></div>`};
- $("srows").innerHTML=rows.map(s=>row(s,s.hs??"–")).join("")+man.map(s=>row(s,Math.round(s.hs))).join("")||`<p class="sub">Keine Stationsdaten.</p>`;
+ const all=[...rows.map(s=>({...s,v:s.hs})),...man.map(s=>({...s,v:Math.round(s.hs)}))];
+ const maxHs=Math.max(10,...all.map(s=>s.v||0));
+ const row=s=>{
+  const hn=s.hn!=null?Math.round(s.hn):0,pct=s.v!=null?Math.max(4,Math.round(s.v/maxHs*100)):0;
+  return `<div class="sr"><div class="nm">${esc(s.name)}<span>${s.elev} m</span></div><div class="sbar" aria-hidden="true"><i style="width:${pct}%"></i></div><div class="sv"><b>${s.v??"–"} cm</b>${hn>0?`<div><span class="up">+${hn} cm neu</span></div>`:""}</div></div>`;
+ };
+ $("srows").innerHTML=all.map(row).join("")||`<p class="sub">Keine Stationsdaten.</p>`;
  const src=$("ssrc");
  src.innerHTML=S.ok===false?`<span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:"";
  src.style.display=S.ok===false?"":"none";
 }
 
-// ---- Wetter: MeteoSwiss-Lokalprognose
+// ---- Wetter: MeteoSwiss-Lokalprognose + monochrome SVG-Icons (keine Emojis)
 const WXA={gw:["eigergletscher","kleinescheidegg","wengen","grindelwald"],fi:["oberlaeger","grindelwald"],mu:["schilthorn","muerren","lauterbrunnen"],ad:["albristhorn","lohnerhuette","adelboden","lenk"]};
 const SYM=["","sonnig","ziemlich sonnig","teilweise sonnig","wechselnd bewölkt","bedeckt","Aufhellungen, einzelne Regenschauer","Aufhellungen, einzelne Regen- oder Schneeschauer","Aufhellungen, einzelne Schneeschauer","bewölkt, einige Regenschauer","bewölkt, einige Regen- oder Schneeschauer","bewölkt, einige Schneeschauer","Aufhellungen, leicht gewitterhaft","Aufhellungen und gewitterhaft","stark bewölkt, schwacher Regen","stark bewölkt, schwacher Schnee oder Regen","stark bewölkt, schwacher Schnee","stark bewölkt, zeitweise Regen","stark bewölkt, zeitweise Schnee oder Regen","stark bewölkt, zeitweise Schnee","stark bewölkt, anhaltender Regen","stark bewölkt, anhaltender Regen oder Schnee","stark bewölkt, anhaltender Schnee","stark bewölkt, leicht gewitterhaft","stark bewölkt, gewitterhaft","stark bewölkt, stark gewitterhaft","hohe Bewölkung","Hochnebel","Nebel","leicht bewölkt, einzelne Regenschauer","leicht bewölkt, leichter Schneefall","teilweise sonnig, einige Schnee- oder Regenschauer","teilweise sonnig, einige Regenschauer","bewölkt, häufige Regenschauer","bewölkt, häufige Schneeschauer","bedeckt und trocken","teilweise sonnig, gewitterhaft","teilweise sonnig, Gewitter und Schneeschauer","bewölkt, Gewitter und häufige Regenschauer","bewölkt, Gewitter und häufige Schneeschauer","stark bewölkt, leicht gewitterhaft","bewölkt, leicht gewitterhaft","stark bewölkt, Gewitter und häufige Schneeschauer"];
 const SYMN={101:"klar",102:"leicht bewölkt",103:"zum Teil bewölkt",131:"leicht bewölkt, einige Schnee- oder Regenschauer",132:"leicht bewölkt, einige Regenschauer",136:"Aufhellungen, gewitterhaft",137:"leicht bewölkt, Gewitter und Schneeschauer"};
-const EMO=[..."x☀🌤⛅🌥☁🌦🌨🌨🌧🌨🌨⛈⛈🌧🌨🌨🌧🌨🌨🌧🌨❄⛈⛈⛈🌤🌫🌫🌦🌨🌨🌦🌧🌨☁⛈⛈⛈⛈⛈⛈⛈"];
-const sym=c=>{if(c==null)return["",""];const b=c%100,n=c>100;
- const e=n&&b<3?"🌙":n&&(b===3||b===26)?"☁":n&&(b===6||b===29||b===32)?"🌧":EMO[b]||"";
- return[e?e+"️":"",SYMN[c]||SYM[b]||""]};
+const WX_IC={
+ sun:`<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>`,
+ moon:`<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>`,
+ pday:`<path d="M12 3v1.5M6.3 5.3l1.1 1.1M17.7 5.3l-1.1 1.1M4 11h1.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 6.7-1.2"/><path d="M8.5 19h8.2a3.3 3.3 0 0 0 .4-6.6 4.5 4.5 0 0 0-8.6-1 3.2 3.2 0 0 0 0 7.6z"/>`,
+ pnight:`<path d="M14.5 4.2a4.5 4.5 0 0 0 5.3 5.3 4.5 4.5 0 1 1-5.3-5.3z"/><path d="M7.5 19h8.2a3.3 3.3 0 0 0 .4-6.6 4.5 4.5 0 0 0-8.6-1 3.2 3.2 0 0 0 0 7.6z"/>`,
+ cloud:`<path d="M7.5 18.5h9.2a3.8 3.8 0 0 0 .5-7.6 5.2 5.2 0 0 0-10-1.2A3.7 3.7 0 0 0 7.5 18.5z"/>`,
+ fog:`<path d="M4 10h16M3 14h18M5.5 18h13"/>`,
+ rain:`<path d="M7.5 15h9a3.5 3.5 0 0 0 .4-7 4.8 4.8 0 0 0-9.2-1 3.4 3.4 0 0 0-.2 8z"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>`,
+ snow:`<path d="M7.5 14.5h9a3.5 3.5 0 0 0 .4-7 4.8 4.8 0 0 0-9.2-1 3.4 3.4 0 0 0-.2 8z"/><path d="M8.5 18.5h.01M12 18.5h.01M15.5 18.5h.01M10.2 21h.01M13.8 21h.01" stroke-width="2.4"/>`,
+ sleet:`<path d="M7.5 14.5h9a3.5 3.5 0 0 0 .4-7 4.8 4.8 0 0 0-9.2-1 3.4 3.4 0 0 0-.2 8z"/><path d="M9 17.8l-1 2.7M15.5 17.8l-1 2.7"/><path d="M12.2 19.5h.01" stroke-width="2.4"/>`,
+ storm:`<path d="M7.5 14.5h9a3.5 3.5 0 0 0 .4-7 4.8 4.8 0 0 0-9.2-1 3.4 3.4 0 0 0-.2 8z"/><path d="M13 14.5l-2 4h3l-1.5 3.5"/>`,
+};
+const wxKind=c=>{
+ if(c==null)return"";
+ const b=c%100,n=c>100;
+ if(b===1)return n?"moon":"sun";
+ if(b===2||b===3||b===4||b===26)return n?"pnight":"pday";
+ if(b===5||b===35)return"cloud";
+ if(b===27||b===28)return"fog";
+ if([12,13,23,24,25,36,37,38,39,40,41,42].includes(b))return"storm";
+ if([7,10,15,18,21,31].includes(b))return"sleet";
+ if([8,11,16,19,22,30,34].includes(b))return"snow";
+ if([6,9,14,17,20,29,32,33].includes(b))return"rain";
+ return"cloud";
+};
+const wxSvg=(k,sz=20)=>k?`<span class="icw" aria-hidden="true"><svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${WX_IC[k]||WX_IC.cloud}</svg></span>`:"";
+const sym=(c,sz=20)=>{if(c==null)return["",""];const b=c%100;return[wxSvg(wxKind(c),sz),SYMN[c]||SYM[b]||""]};
 const r0=x=>x==null?"–":Math.round(x);
 const HOUR=36e5,ZF=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Zurich",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"});
 const zh=ms=>{const s=ZF.format(ms);return[s.slice(0,10),+s.slice(11,13)]};
@@ -527,23 +579,23 @@ function weather(){
  const msG=ok?S.map(x=>Math.max(x.g[i]||0,x.w[i]||0)):[];
  const maxG=Math.round(Math.max(0,...slfG,...msG));
  const wb=maxG>=60?`<span class="wb${maxG>=80?" hi":""}">Wind ${maxG} km/h</span>`:"";
- $("wsum").innerHTML=(ok?`${esc(top.name)} ${r0(top.t[i])}° ${sym(top.c[i])[0]} · ${esc(val.name)} ${r0(val.t[i])}°`:"veraltet")+wb;
- $("wnow").innerHTML=ok?S.map(x=>{const [ic,tx]=sym(x.c[i]),t=x.t[i],f=chill(t,x.w[i]),fe=f!=null&&f<=t-2?`gefühlt ${r0(f)}°`:"",g=x.g[i],gcls=g>=80?"wg hi":g>=60?"wg":"";
-  return `<div class="wn"><div class="nm">${esc(x.name)}<span>${[x.elev+" m",esc(tx),fe].filter(Boolean).join(" · ")}</span></div><div class="wi" aria-hidden="true">${ic}</div><div class="sv"><b>${r0(t)}°</b><div>${r0(x.w[i])} km/h${g!=null?` (<span class="${gcls}">Böen ${r0(g)}</span>)`:""}</div></div></div>`}).join(""):"";
+ $("wsum").innerHTML=(ok?`${sym(top.c[i],16)[0]}${esc(top.name)} ${r0(top.t[i])}° · ${esc(val.name)} ${r0(val.t[i])}°`:"veraltet")+wb;
+ $("wnow").innerHTML=ok?S.map(x=>{const [ic,tx]=sym(x.c[i],22),t=x.t[i],f=chill(t,x.w[i]),fe=f!=null&&f<=t-2?`gefühlt ${r0(f)}°`:"",g=x.g[i],gcls=g>=80?"wg hi":g>=60?"wg":"";
+  return `<div class="wn"><div class="nm">${esc(x.name)}<span>${[x.elev+" m",esc(tx),fe].filter(Boolean).join(" · ")}</span></div><div class="wi">${ic}</div><div class="sv"><b>${r0(t)}°</b><div>${r0(x.w[i])} km/h${g!=null?` (<span class="${gcls}">Böen ${r0(g)}</span>)`:""}</div></div></div>`}).join(""):"";
  const [today,hNow]=zh(now),tom=zh(now+24*HOUR)[0],day=hNow<16?today:tom;
  const at=[...Array(n)].map((_,k)=>zh(t0+(k-1)*HOUR));
  const SL=[[9,12],[12,15],[15,18]];
  $("wfcs").textContent=day===today?"heute":"morgen";
- $("wdays").innerHTML=`<span class="h">Ort</span>${SL.map(([a,b])=>`<span class="h c">${a}–${b}</span>`).join("")}<span class="h r">Niederschl.</span>`+S.map(x=>{
+ $("wdays").innerHTML=`<span class="h">Ort</span>${SL.map(([a,b])=>`<span class="h c">${a}–${b}</span>`).join("")}<span class="h r">mm</span>`+S.map(x=>{
   const cells=SL.map(([a,b])=>{const ks=at.map((q,k)=>q[0]===day&&q[1]>=a&&q[1]<b?k:-1).filter(k=>k>=0),tv=ks.map(k=>x.t[k]).filter(v=>v!=null);
    if(!ks.length)return`<span class="sl"></span>`;
-   const [ic,tx]=sym(x.c[ks[ks.length-1]]),past=t0+ks[ks.length-1]*HOUR<=now;
+   const [ic,tx]=sym(x.c[ks[ks.length-1]],16),past=t0+ks[ks.length-1]*HOUR<=now;
    return`<span class="sl${past?" past":""}" title="${esc(tx)}"><span class="ic">${ic}</span><b>${tv.length?r0(tv.reduce((p,q)=>p+q,0)/tv.length):"–"}°</b></span>`}).join("");
   const rr=at.map((q,k)=>q[0]===day?x.r[k]:null).filter(v=>v!=null),sum=rr.reduce((p,q)=>p+q,0);
-  return`<span>${esc(x.name)}</span>${cells}<span class="r">${rr.length?(sum<.05?"0":sum<10?sum.toFixed(1):Math.round(sum))+" mm":"–"}</span>`}).join("");
+  return`<span>${esc(x.name)}</span>${cells}<span class="r">${rr.length?(sum<.05?"0":sum<10?sum.toFixed(1):Math.round(sum)):"–"}</span>`}).join("");
  const run=W.run?new Date(Date.UTC(+W.run.slice(0,4),W.run.slice(4,6)-1,+W.run.slice(6,8),+W.run.slice(8,10))):null;
  const ts=run?run.toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Zurich"}):"";
- $("wsrc").innerHTML=`Quelle: MeteoSwiss, Lokalprognose${ts?` von ${ts} Uhr`:""}, Werte für die laufende Stunde${W.ok===false?` · <span style="color:var(--no)">letzter Abruf fehlgeschlagen</span>`:""}`;
+ $("wsrc").innerHTML=`MeteoSwiss${ts?` · ${ts} Uhr`:""}${W.ok===false?` · <span style="color:var(--no)">Abruf fehlgeschlagen</span>`:""}`;
 }
 
 // ---- Webcams: Bilder erst laden, wenn der Abschnitt offen ist; Zeitstempel aus Last-Modified, Vollbild-360°-Viewer

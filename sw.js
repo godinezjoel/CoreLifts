@@ -1,4 +1,4 @@
-const CACHE = "cl-v13";
+const CACHE = "cl-v14";
 const SHELL = ["./", "./index.html", "./manifest.json", "./assets/icon-180.png", "./assets/logo.png"];
 
 self.addEventListener("install", e => {

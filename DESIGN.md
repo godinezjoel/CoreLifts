@@ -1,0 +1,87 @@
+# CoreLifts — Design System & UI Guidelines
+
+CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app designed for bright alpine daylight readability. Every visual decision favors instant scannability, monochrome restraint, and tactile clarity over decoration.
+
+---
+
+## 1. Visual Direction
+
+- **Light-mode monochrome first:** Cool alpine paper background (`#f5f6f7`) with pure white cards (`#ffffff`), crisp hairline borders (`#e2e5e9`), and high-contrast ink (`#111418`).
+- **One accent color:** Alpine blue (`#0b66c3`) reserved strictly for interactive focus, fresh-snow highlights, and links — never decorative washes or gradients.
+- **No emojis:** All weather, snow, wind, and UI indicators use authored monochrome SVG icons on a consistent `24×24` viewBox with `1.75px` rounded strokes.
+- **No eyebrows:** Never place uppercase tracked-out kicker/eyebrow labels above headings or groups. Use sentence case and weight/size hierarchy instead.
+- **Map stays untouched:** The panorama map retains its bright alpine terrain, green/red/yellow lift lines, always-visible lift labels, and zoom-in piste/number overlays.
+
+---
+
+## 2. Color System
+
+| Token | Hex | Role | Contrast |
+| --- | --- | --- | --- |
+| `--bg` | `#f5f6f7` | Page canvas | — |
+| `--surface` | `#ffffff` | Primary card & active tab thumb | — |
+| `--surface-2` | `#eef0f2` | Segmented control track, snow depth track, skeleton | — |
+| `--line` | `#e2e5e9` | 1px hairline card borders & internal dividers | — |
+| `--ink` | `#111418` | Primary headings, temperatures, lift names | 18.2:1 on white |
+| `--ink-2` | `#59616b` | Secondary metadata, elevations, closed lift names | 6.2:1 on white (WCAG AA) |
+| `--ink-3` | `#838c96` | Tertiary hints, past forecast slots | Large / muted only |
+| `--acc` | `#0b66c3` | Single accent: focus rings, links, fresh snow (`+cm`) | 5.7:1 on white (WCAG AA) |
+| `--ok` | `#16a34a` | Open lift/piste status dot & progress bar | Functional status |
+| `--no` | `#dc2626` | Closed lift/piste status dot, severe wind (≥ 80 km/h), errors | 4.8:1 on white |
+| `--pre` | `#b45309` | Prep status dot, wind warning (60–79 km/h), < 30 min closing | 5.0:1 on white |
+
+**Rules:**
+- Never introduce additional brand or decorative colors.
+- Elevation is declared **once**: cards use a crisp `1px solid var(--line)` border (no heavy drop shadows). Only the active segmented-control thumb uses a subtle `0 1px 2px rgba(17,20,24,.08)` lift.
+- Never use one-sided accent bars (`border-left: 3px solid ...`) on rounded cards.
+
+---
+
+## 3. Typography
+
+- **One font family:** `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif` (zero external font CDNs).
+- **Tabular numerals:** Apply `font-variant-numeric: tabular-nums` on every count, temperature, snow depth, wind speed, and timestamp so columns align vertically.
+- **Line height:** `1.45` for body/notes, `1.2` for compact data rows, `1.1` for display metrics.
+
+| Role | Size | Weight | Tracking |
+| --- | --- | --- | --- |
+| App title (`h1`) | `19px` | `700` | `-0.02em` |
+| Section heading (`h2`) | `16px` | `600` | `-0.015em` |
+| Hero metric (open lifts, temp) | `24px` | `700` | `-0.025em` |
+| Body / lift row | `14.5px` | `500` | `0` |
+| Group label (`h3`) | `13px` | `600` | `0` (sentence case, no uppercase) |
+| Meta / elevation / forecast header | `12px` | `500` | `0` |
+
+---
+
+## 4. Spacing, Radii & Layout Grid
+
+- **4px base scale:** `4px`, `8px`, `12px`, `16px`, `20px`.
+- **Restrained border-radius:**
+  - `--r-lg: 10px` — map container & top-level cards
+  - `--r-md: 6px` — segmented control track, inner stat tiles, webcam thumbnails
+  - `--r-sm: 4px` — active tab thumb, avalanche badge, wind pill
+- **Touch targets:** All interactive buttons, rows, and `<summary>` headers are at least `44px` tall.
+- **Responsive grid (phone-first):**
+  - **Phone (`< 820px`):** Single column, `12px` horizontal outer padding, `8px` vertical card gap.
+  - **Desktop (`≥ 820px`):** Centered `1040px` shell (`padding: 0 20px`), full-width map on top, followed by a balanced 2-column grid (`minmax(0, 1.15fr) minmax(0, 0.85fr)`, `12px` gap) placing the Lifts & Pistes card on the left and Weather, Snow, and Webcams stacked on the right.
+
+---
+
+## 5. Icons & Weather/Snow Presentation
+
+- **Unified SVG icon set:** All weather icons (sun, moon, partly cloudy day/night, overcast, fog, rain, snow, sleet, thunderstorm) and UI icons (chevron, close) are crisp `24×24` inline SVGs with `stroke="currentColor"`, `stroke-width="1.75"`, `fill="none"`.
+- **Apple Weather–inspired density:**
+  - **Weather:** Compact elevation rows (mountain → valley) with SVG icon, crisp tabular temperature, and wind/gusts; collapsible 3-hour forecast grid (`09–12`, `12–15`, `15–18`, `mm`).
+  - **Snow:** Proportional monochrome depth bar per SLF station (scaled to the region's deepest snowpack) paired with total `cm` and accent `+X cm` fresh snow.
+  - **Lifts & Pistes:** Status conveyed by color dots (green = open, yellow = prep, red = closed), closing time (`bis HH:MM` / `noch X min`) on open lifts, and clean 4-column summary metrics.
+
+---
+
+## 6. Motion
+
+- **Fast, purposeful transitions (`150–200ms`, `cubic-bezier(0.22, 1, 0.36, 1)`):**
+  - Chevron rotation and subtle card content reveal when expanding `<details>` or the lift card.
+  - Active segmented-tab switch and subtle button press feedback (`transform: scale(0.985)`).
+  - Shimmer skeleton during cold network load only.
+- **Respect `prefers-reduced-motion: reduce`** by disabling all animations and transitions.
