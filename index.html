@@ -71,13 +71,13 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 
 <main>
 <style>
-#mapw{position:relative;margin:0 0 8px;background:var(--map);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+#mapw{position:relative;margin:0 0 8px;background:#f4f7fb;border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
 #mapw.loading::before{content:"";position:absolute;inset:0;z-index:2;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.65) 50%,transparent 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;pointer-events:none}
 #mapw.loading::after{content:"";position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;z-index:3;border:2px solid rgba(17,20,24,.12);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite;pointer-events:none}
 @keyframes shim{from{background-position:200% 0}to{background-position:-200% 0}}
 .skel{height:64px;border-radius:var(--r-lg);background:linear-gradient(110deg,var(--surface) 25%,var(--surface-2) 50%,var(--surface) 75%);background-size:200% 100%;animation:shim 1.1s linear infinite;border:1px solid var(--line)}
-#map{display:block;width:100%;height:min(calc(100vw - 24px),64vh);height:min(calc(100vw - 24px),64svh);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:opacity .16s var(--ease)}
-@media(min-width:820px){#map{height:min(58vh,540px)}}
+#map{display:block;width:100%;aspect-ratio:2400/1744;height:auto;max-height:70vh;max-height:70svh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:opacity .16s var(--ease)}
+@media(min-width:820px){#map{max-height:min(62vh,580px)}}
 #mapw.loading #map{opacity:.35}
 #map.drag{cursor:grabbing}
 .lift,.pist,.dash{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
@@ -196,7 +196,8 @@ summary span{color:var(--ink-2);font-weight:500;font-size:13px;font-variant-nume
 #camv .meta strong{display:block;font-size:15px}
 #camv .meta span{font-size:12px;color:#cbd5e1;font-variant-numeric:tabular-nums}
 #camv .x{width:44px;height:44px;flex:none;border-radius:var(--r-md);border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.55);color:#fff;cursor:pointer;display:grid;place-items:center}
-#cvs{width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;background-color:#000;background-repeat:repeat-x;background-position:0 50%;display:grid;place-items:center}
+#cvs{position:relative;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;background-color:#000;background-repeat:repeat-x;background-position:0 50%;display:grid;place-items:center}
+#cvs.loading::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid rgba(255,255,255,.22);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;pointer-events:none}
 #cvs.drag{cursor:grabbing}
 #cvs img.flat{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
 footer{padding:16px 0 28px;font-size:12px;line-height:1.5;color:var(--ink-3)}
@@ -288,11 +289,8 @@ function loadPano(a,bg){
 }
 
 function resetView(){
- const [W,H]=IMG(),b=svg.getBoundingClientRect(),a=(b.width||360)/(b.height||360),L=pano()?.lifts||{};
- const q=Object.keys(L).filter(k=>k.startsWith(cur+"|")).flatMap(k=>L[k][0].p.flat()).filter(x=>x[2]);
- const mid=i=>q.length?(Math.min(...q.map(x=>x[i]))+Math.max(...q.map(x=>x[i])))/2:[W,H][i]/2;
- if(a<W/H){const w=H*a;BASE=[Math.min(Math.max(mid(0)-w/2,0),W-w),0,w,H]}
- else{const h=W/a;BASE=[0,Math.min(Math.max(mid(1)-h/2,0),H-h),W,h]}
+ const [W,H]=IMG();
+ BASE=[0,0,W,H];
  VB=BASE.slice();VBK=cur+W;
 }
 const zoomLvl=()=>BASE&&VB?BASE[2]/VB[2]:1;
@@ -645,17 +643,24 @@ function cvApply(){
 function openCam(idx){
  const item=(CAMS[cur]||[])[idx];if(!item)return;
  const [n,sub,id]=item,t=Math.floor(Date.now()/6e5),isPano=id[0]==="r";
- const src=camSrc(id,t,true);
+ const src=camSrc(id,t,true),fallback=camSrc(id,t,false);
  $("cvn").textContent=n;
  $("cvt").textContent=[sub,camTimes[id]?`Stand ${camTimes[id]}`:""].filter(Boolean).join(" · ");
  cv={on:true,pano:isPano,x:0,y:0,z:1,pts:new Map(),g0:null};
+ cvs.classList.add("loading");
  if(isPano){
-  cvs.innerHTML="";cvs.style.backgroundImage=`url("${src}")`;cvApply();
+  cvs.innerHTML="";cvs.style.backgroundImage=`url("${fallback}")`;
+  const im=new Image();
+  im.onload=()=>{if(!cv.on)return;cvs.style.backgroundImage=`url("${src}")`;cvs.classList.remove("loading");cvApply()};
+  im.onerror=()=>{if(!cv.on)return;cvs.classList.remove("loading");cvApply()};
+  im.src=src;
  }else{
-  cvs.style.backgroundImage="none";cvs.innerHTML=`<img class="flat" src="${src}" alt="Webcam ${esc(n)}">`;
+  cvs.style.backgroundImage="none";
+  cvs.innerHTML=`<img class="flat" src="${src}" alt="Webcam ${esc(n)}" onload="this.parentElement.classList.remove('loading')" onerror="this.parentElement.classList.remove('loading')">`;
  }
  camv.showModal();
- if(!camTimes[id])fetch(src,{method:"HEAD"}).then(r=>{
+ requestAnimationFrame(cvApply);
+ if(!camTimes[id])fetch(fallback,{method:"HEAD"}).then(r=>{
   const ts=fmtCamTime(r.headers.get("last-modified"));if(!ts)return;
   camTimes[id]=ts;
   if(cv.on)$("cvt").textContent=[sub,`Stand ${ts}`].filter(Boolean).join(" · ");
@@ -663,7 +668,7 @@ function openCam(idx){
 }
 $("clist").addEventListener("click",e=>{const b=e.target.closest("button[data-cam]");if(b)openCam(+b.dataset.cam)});
 $("cvx").addEventListener("click",()=>camv.close());
-camv.addEventListener("close",()=>{cv.on=false;cv.pts.clear();cvs.classList.remove("drag")});
+camv.addEventListener("close",()=>{cv.on=false;cv.pts.clear();cvs.classList.remove("drag","loading")});
 const cvGest=()=>{
  const ps=[...cv.pts.values()];
  const mx=ps.reduce((a,p)=>a+p.x,0)/ps.length,my=ps.reduce((a,p)=>a+p.y,0)/ps.length;
@@ -672,6 +677,7 @@ const cvGest=()=>{
 };
 cvs.addEventListener("pointerdown",e=>{
  if(!cv.pano||e.button>0)return;
+ try{cvs.setPointerCapture(e.pointerId)}catch(_){}
  cv.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
  cv.g0={...cvGest(),x:cv.x,y:cv.y,z:cv.z};
  cvs.classList.add("drag");
