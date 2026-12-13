@@ -54,7 +54,9 @@ class TestUpdate(unittest.TestCase):
                 ],
                 "tracks": [
                     {"name": "10 Oberjoch", "trackType": "PISTE_MEDIUM", "status": "OPEN", "showInReport": True, "orderInReport": 1},
-                    {"name": "Sommerweg", "trackType": "REPLACEMENT", "status": "OPEN", "showInReport": True, "orderInReport": 2},
+                    {"name": "Panda Park", "trackType": "FUN", "status": "OPEN", "showInReport": True, "orderInReport": 2},
+                    {"name": "Winterweg", "trackType": "HIKING", "status": "OPEN", "showInReport": True, "orderInReport": 3},
+                    {"name": "Sommerweg", "trackType": "REPLACEMENT", "status": "OPEN", "showInReport": True, "orderInReport": 4},
                 ],
             }],
         }
@@ -70,11 +72,72 @@ class TestUpdate(unittest.TestCase):
             {"n": "Oberjoch", "s": "p", "k": "chair"},
             {"n": "Grindel", "s": "o", "k": "chair"},
         ])
-        self.assertEqual(fi["sections"], {"Pisten": [{"n": "10 Oberjoch", "s": "o"}]})
+        self.assertEqual(fi["sections"], {
+            "Pisten": [{"n": "10 Oberjoch", "s": "o"}],
+            "Parks": [{"n": "Panda Park", "s": "o"}],
+        })
 
     def test_parse_resort_empty_raises(self):
         with self.assertRaises(ValueError):
             update.parse_resort({"lastUpdated": "2026-12-12T17:55:03Z", "resorts": []})
+
+    def test_parse_adelboden_maps_lifts_and_sections(self):
+        sample = '''
+        <div id="tab-accordion-46Collapselifts">
+          <div class="facilities-item foo">
+            <span class="icon-facility-9"></span>
+            <span class="facilities-item__title">Oey - Bergläger</span>
+            <span class="facilities-item__state-icon bg-success me-2"></span>
+          </div>
+          <div class="facilities-item foo">
+            <span class="icon-facility-6"></span>
+            <span class="facilities-item__title">Boden - Chuenisbärgli</span>
+            <span class="facilities-item__state-icon bg-danger me-2"></span>
+          </div>
+          <div class="facilities-item foo">
+            <span class="icon-facility-2"></span>
+            <span class="facilities-item__title">Brenggen</span>
+            <span class="facilities-item__state-icon bg-warning me-2"></span>
+          </div>
+        </div>
+        <div id="tab-accordion-46Headingslopes"></div>
+        <div id="tab-accordion-46Collapseslopes">
+          <div class="facilities-item foo">
+            <span class="facilities-item__title">Brenggen, Nr. 31</span>
+            <span class="facilities-item__state-icon bg-success me-2"></span>
+          </div>
+        </div>
+        <div id="tab-content-35"></div>
+        '''
+        ad = update.parse_adelboden(sample)
+        self.assertEqual(ad["lifts"], [1, 3])
+        self.assertEqual([g["g"] for g in ad["groups"]], ["Gondelbahnen", "Sesselbahnen", "Skilifte"])
+        self.assertEqual(ad["groups"][0]["items"], [{"n": "Oey - Bergläger", "s": "o", "k": "gondola"}])
+        self.assertEqual(ad["groups"][1]["items"], [{"n": "Boden - Chuenisbärgli", "s": "c", "k": "chair"}])
+        self.assertEqual(ad["groups"][2]["items"], [{"n": "Brenggen", "s": "p", "k": "drag"}])
+        self.assertEqual(ad["sections"], {"Pisten": [{"n": "Brenggen, Nr. 31", "s": "o"}]})
+
+    def test_parse_adelboden_empty_raises(self):
+        with self.assertRaises(ValueError):
+            update.parse_adelboden("<html><body>no lifts</body></html>")
+
+    def test_extract_close_time(self):
+        self.assertEqual(update._extract_close_time("Betriebszeiten 09:00 - 16:15"), "16:15")
+        self.assertEqual(update._extract_close_time("8:20 - 16:50"), "16:50")
+        ad_html = "05.12.2026 - 15.01.2027 | 08:00 - 16:30 16.01.2027 - 04.04.2027 | 08:00 - 17:00"
+        self.assertEqual(update._extract_close_time(ad_html, dt.date(2026, 12, 13)), "16:30")
+        self.assertEqual(update._extract_close_time(ad_html, dt.date(2027, 2, 10)), "17:00")
+
+    def test_parse_avalanche(self):
+        sample = {
+            "bulletins": [
+                {"regions": [{"regionID": "CH-1226"}], "dangerRatings": [{"mainValue": "considerable"}]},
+                {"regions": [{"regionID": "CH-1242"}, {"regionID": "CH-1234"}], "dangerRatings": [{"mainValue": "moderate"}, {"mainValue": "high"}]},
+            ]
+        }
+        self.assertEqual(update.parse_avalanche(sample), {"gw": 4, "fi": 4, "mu": 4, "ad": 3})
+        with self.assertRaises(ValueError):
+            update.parse_avalanche({"bulletins": []})
 
     def test_merge_ranges_and_first_row(self):
         self.assertEqual(update._merge_ranges([(10, 20), (21, 30), (50, 60)]), [(10, 30), (50, 60)])

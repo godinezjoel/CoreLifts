@@ -20,7 +20,11 @@ import requests
 OUT = sys.argv[1] if len(sys.argv) > 1 else "site/data.json"
 PREV = os.environ.get("PREV_JSON", "")
 RESORT_URL = "https://www.jungfrau.ch/api/live-data/resort?locale=de"
+AD_URL = "https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten"
 SLF = "https://measurement-api.slf.ch/public/api"
+SLF_BULLETIN_URL = "https://aws.slf.ch/api/bulletin/caaml/de/json"
+SLF_REGIONS = {"gw": "CH-1242", "fi": "CH-1242", "mu": "CH-1234", "ad": "CH-1226"}
+AVAL_MAP = {"low": 1, "moderate": 2, "considerable": 3, "high": 4, "very_high": 5}
 MS = "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting"
 # (point_id, point_type_id, Anzeige, Höhe m) aus ogd-local-forecasting_meta_point.csv
 MS_POINTS = {
@@ -32,13 +36,18 @@ MS_POINTS = {
     "schilthorn": (1028, 3, "Schilthorn", 2969),
     "muerren": (4824, 1, "Mürren", 1660),
     "lauterbrunnen": (233, 1, "Lauterbrunnen", 815),
+    "albristhorn": (736, 3, "Albristhorn", 2762),
+    "lohnerhuette": (464, 3, "Lohnerhütte", 2171),
+    "adelboden": (63, 1, "Adelboden", 1321),
+    "lenk": (4473, 1, "Lenk", 1075),
 }
 MS_HOURLY = {"t": "tre200h0", "c": "jww003i0", "w": "fu3010h0", "g": "fu3010h1", "r": "rre150h0"}
 MS_HOURS = 48  # heute und morgen (Schweizer Zeit)
-UA = {"User-Agent": "CoreLine (github.com/godinezjoel/CoreLine)"}
+UA = {"User-Agent": "CoreLifts (github.com/godinezjoel/jungfrau-lifte)"}
 AREA_MAP = {"grindelwald_wengen": "gw", "grindelwald_first": "fi", "muerren_schilthorn": "mu"}
-CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560)}
-BBOX = (7.80, 46.52, 8.12, 46.70)
+CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560), "ad": (7.510, 46.463)}
+BBOXES = [(7.80, 46.52, 8.12, 46.70), (7.45, 46.42, 7.65, 46.55)]
+HY = str.maketrans({"‑": "-", "‐": "-", "–": "–", "\u00a0": " "})
 ZURICH = zoneinfo.ZoneInfo("Europe/Zurich")
 
 STATUS_MAP = {"OPEN": "o", "IN_PREPARATION": "p"}
@@ -54,7 +63,6 @@ LIFT_GROUP = {
     "CHAIR_LIFT": ("Sesselbahnen", "chair"),
     "SKI_LIFT": ("Skilifte", "drag"),
     "CONVEYOR_BELT": ("Skilifte", "drag"),
-    "BUS": ("Bus", ""),
 }
 TRACK_SEC = {
     "PISTE_EASY": "Pisten",
@@ -65,8 +73,7 @@ TRACK_SEC = {
     "VALLEY_RUN": "Pisten",
     "TOBOGGANING": "Schlittelwege",
     "TOBOGGANING_COMBINED": "Schlittelwege",
-    "HIKING": "Winterwanderwege",
-    "FUN": "Fun",
+    "FUN": "Parks",
 }
 QUALITY_DE = {
     "POWDER": "Pulver",
@@ -94,6 +101,29 @@ def get(url, **kw):
             log("retry", url, e)
             time.sleep(2 + i * 3)
     raise RuntimeError("failed " + url)
+
+
+def _extract_close_time(text, today=None):
+    """Extrahiert die aktuelle Schliesszeit (HH:MM) aus Betriebszeiten-Text."""
+    if not text:
+        return None
+    clean = re.sub(r"<[^>]+>", " ", text)
+    clean = re.sub(r"\s+", " ", clean)
+    if today is not None:
+        blocks = list(re.finditer(r"(\d{2}\.\d{2}\.\d{4})\s*[-–]\s*(\d{2}\.\d{2}\.\d{4})", clean))
+        for i, m in enumerate(blocks):
+            try:
+                d0 = dt.datetime.strptime(m.group(1), "%d.%m.%Y").date()
+                d1 = dt.datetime.strptime(m.group(2), "%d.%m.%Y").date()
+            except ValueError:
+                continue
+            if d0 <= today <= d1:
+                end = blocks[i + 1].start() if i + 1 < len(blocks) else len(clean)
+                tm = re.search(r"\d{1,2}:\d{2}\s*[-–]\s*(\d{1,2}):(\d{2})", clean[m.end():end])
+                if tm:
+                    return f"{int(tm.group(1)):02d}:{tm.group(2)}"
+    tm = re.search(r"\d{1,2}:\d{2}\s*[-–]\s*(\d{1,2}):(\d{2})", clean)
+    return f"{int(tm.group(1)):02d}:{tm.group(2)}" if tm else None
 
 
 # ---------------- Jungfrau Live-JSON ----------------
@@ -124,9 +154,14 @@ def parse_resort(data):
         rep = ((s.get("pistesReport") or {}).get("de") or "").strip()
         info = " ".join(msgs) or (rep if rep and "www.jungfrau.ch" not in rep else None)
 
+        EXTRA_MU = {"Lauterbrunnen – Grütschalp", "Gimmelwald – Mürren", "Stechelberg - Mürren"}
         seen, by_grp = set(), {}
         raw_lifts = sorted(
-            (l for l in (res.get("lifts") or []) if l.get("showInReport") and l.get("liftType") != "AVALANCHE_INFO"),
+            (
+                l for l in (res.get("lifts") or [])
+                if (l.get("showInReport") or (key == "mu" and (l.get("name") or "").strip() in EXTRA_MU))
+                and l.get("liftType") in LIFT_GROUP
+            ),
             key=lambda l: (l.get("orderInReport") or 0, l.get("name") or ""),
         )
         for l in raw_lifts:
@@ -139,6 +174,9 @@ def parse_resort(data):
             item = {"n": name, "s": STATUS_MAP.get(l.get("status"), "c")}
             if kind:
                 item["k"] = kind
+            to = _extract_close_time(l.get("info"))
+            if to:
+                item["to"] = to
             by_grp.setdefault(grp, []).append(item)
         groups = [{"g": g, "items": items} for g, items in by_grp.items()]
 
@@ -178,7 +216,109 @@ def parse_resort(data):
     return {"stamp": stamp, "areas": areas}
 
 
+# ---------------- Adelboden-Lenk ----------------
+AD_GRP = {
+    "9": ("Gondelbahnen", "gondola"),
+    "41": ("Luftseilbahnen", "cable"),
+    "6": ("Sesselbahnen", "chair"),
+    "7": ("Sesselbahnen", "chair"),
+}
+
+
+def _parse_adelboden_items(block, today=None):
+    out = []
+    for p in block.split('class="facilities-item ')[1:]:
+        nm = re.search(r'facilities-item__title[^>]*>(.*?)</(?:span|div)>', p, re.S)
+        st = re.search(r'facilities-item__state-icon\s+bg-(\w+)', p)
+        ic = re.search(r'icon-facility-(\d+)', p)
+        if not nm:
+            continue
+        name = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", nm.group(1))).translate(HY).strip()
+        if not name:
+            continue
+        code = {"success": "o", "warning": "p"}.get(st.group(1) if st else "", "c")
+        item = {"n": name, "s": code}
+        if today is not None:
+            to = _extract_close_time(p, today=today)
+            if to:
+                item["to"] = to
+        out.append((ic.group(1) if ic else "", item))
+    return out
+
+
+def parse_adelboden(html_text, today=None):
+    """Parst das Hauptgebiet Adelboden-Lenk (tab-accordion-46) aus adelboden-lenk.ch."""
+    if today is None:
+        today = dt.datetime.now(ZURICH).date()
+
+    def section_block(sec_id):
+        m = re.search(
+            rf'id="tab-accordion-46Collapse{sec_id}"(.*?)(?:id="tab-accordion-46Heading|id="tab-content-)',
+            html_text,
+            re.S,
+        )
+        return m.group(1) if m else ""
+
+    lift_rows = _parse_adelboden_items(section_block("lifts"), today=today)
+    if not lift_rows:
+        raise ValueError("keine Adelboden-Anlagen gefunden")
+    by_grp = {}
+    for ic, item in lift_rows:
+        grp, kind = AD_GRP.get(ic, ("Skilifte", "drag"))
+        entry = {**item, "k": kind}
+        by_grp.setdefault(grp, []).append(entry)
+    order = ["Gondelbahnen", "Luftseilbahnen", "Sesselbahnen", "Skilifte"]
+    groups = [{"g": g, "items": by_grp[g]} for g in order if g in by_grp]
+    n_open = sum(1 for _, it in lift_rows if it["s"] == "o")
+
+    sections = {}
+    for sec_id, label in [("slopes", "Pisten"), ("snowparks", "Parks"), ("sledgingTrails", "Schlittelwege")]:
+        items = [it for _, it in _parse_adelboden_items(section_block(sec_id))]
+        if items:
+            sections[label] = items
+
+    a = {
+        "km": None,
+        "lifts": [n_open, len(lift_rows)],
+        "snow": None,
+        "newsnow": None,
+        "quality": None,
+        "aval": None,
+        "alt": "1260–2330 m",
+        "info": None,
+        "groups": groups,
+        "sections": sections,
+    }
+    log("ad lifts", len(lift_rows), f"({n_open} open)", "sections", {s: len(v) for s, v in sections.items()})
+    return a
+
+
+# ---------------- SLF Lawinenbulletin ----------------
+def parse_avalanche(data):
+    """Extrahiert die aktuelle Lawinenwarnstufe (1-5) je Skigebiet aus dem SLF CAAML-JSON."""
+    by_reg = {}
+    for b in data.get("bulletins") or []:
+        levels = [AVAL_MAP.get(r.get("mainValue")) for r in (b.get("dangerRatings") or [])]
+        levels = [x for x in levels if x]
+        if not levels:
+            continue
+        lvl = max(levels)
+        for reg in b.get("regions") or []:
+            rid = reg.get("regionID")
+            if rid:
+                by_reg[rid] = max(by_reg.get(rid, 0), lvl)
+    out = {k: by_reg[rid] for k, rid in SLF_REGIONS.items() if rid in by_reg}
+    if not out:
+        raise ValueError("keine Lawinenstufen im SLF-Bulletin")
+    log("SLF avalanche", out)
+    return out
+
+
 # ---------------- SLF ----------------
+def in_bboxes(lon, lat):
+    return any(b[0] <= lon <= b[2] and b[1] <= lat <= b[3] for b in BBOXES)
+
+
 def nearest_area(lon, lat):
     return min(CENTERS, key=lambda k: math.hypot((lon - CENTERS[k][0]) * 0.69, lat - CENTERS[k][1]))
 
@@ -193,7 +333,7 @@ def _fetch_station(path):
 
 def parse_slf():
     st = get(f"{SLF}/imis/stations").json()
-    st = [s for s in st if BBOX[0] <= s["lon"] <= BBOX[2] and BBOX[1] <= s["lat"] <= BBOX[3]]
+    st = [s for s in st if in_bboxes(s["lon"], s["lat"])]
     daily = {}
     try:
         for d in get(f"{SLF}/imis/daily-snow").json():
@@ -240,7 +380,7 @@ def parse_slf():
     manual = []
     try:
         sp = get(f"{SLF}/study-plot/stations").json()
-        sp = [s for s in sp if BBOX[0] <= s["lon"] <= BBOX[2] and BBOX[1] <= s["lat"] <= BBOX[3]]
+        sp = [s for s in sp if in_bboxes(s["lon"], s["lat"])]
         with cf.ThreadPoolExecutor(4) as ex:
             sp_res = list(ex.map(lambda s: _fetch_station(f"study-plot/station/{s['code']}/measurements"), sp))
         for s, ms in zip(sp, sp_res):
@@ -465,11 +605,50 @@ def main():
         out["lifts"] = {**prev.get("lifts", {}), "ok": False}
 
     try:
+        out["lifts"].setdefault("areas", {})["ad"] = parse_adelboden(get(AD_URL).text)
+        out["lifts"]["ad_ok"] = True
+    except Exception as e:
+        log("ADELBODEN FAIL", repr(e))
+        prev_ad = (prev.get("lifts") or {}).get("areas", {}).get("ad")
+        if prev_ad:
+            out["lifts"].setdefault("areas", {})["ad"] = prev_ad
+        out["lifts"]["ad_ok"] = False
+
+    try:
         out["slf"] = parse_slf()
         out["slf"]["ok"] = True
     except Exception as e:
         log("SLF FAIL", repr(e))
         out["slf"] = {**prev.get("slf", {}), "ok": False}
+
+    # SLF-Lawinenbulletin (aktualisiert 2x täglich; 60 min wiederverwenden spart ~2 MB pro Lauf)
+    pa = prev.get("aval") or {}
+    try:
+        pa_t = dt.datetime.fromisoformat((pa.get("ts") or "").replace("Z", "+00:00"))
+        aval_reuse = bool(pa.get("levels")) and now - pa_t < dt.timedelta(minutes=60)
+    except Exception:
+        aval_reuse = False
+    if aval_reuse:
+        out["aval"] = pa
+    else:
+        try:
+            out["aval"] = {"ts": now.isoformat(timespec="seconds"), "levels": parse_avalanche(get(SLF_BULLETIN_URL).json())}
+        except Exception as e:
+            log("AVAL FAIL", repr(e))
+            if pa.get("levels"):
+                out["aval"] = pa
+    for k, lvl in ((out.get("aval") or {}).get("levels") or {}).items():
+        if k in (out["lifts"].get("areas") or {}):
+            out["lifts"]["areas"][k]["aval"] = lvl
+
+    # Adelboden: Schneehöhe (Berg) aus höchster SLF-Station (z. B. Engstligenalp) ergänzen
+    ad_area = (out["lifts"].get("areas") or {}).get("ad")
+    if ad_area and ad_area.get("snow") is None:
+        ad_snow = [s for s in (out["slf"].get("snow") or []) if s.get("area") == "ad" and s.get("hs") is not None]
+        if ad_snow:
+            ad_area["snow"] = ad_snow[0]["hs"]
+            if ad_area.get("newsnow") is None and ad_snow[0].get("hn") is not None:
+                ad_area["newsnow"] = round(ad_snow[0]["hn"])
 
     # MeteoSwiss-Prognosen ändern sich stündlich kaum: 3 Stunden lang wiederverwenden (spart ~3x Requests).
     pw = prev.get("weather") or {}

@@ -43,9 +43,9 @@ def terrarium(z, x, y):
     return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
 
 
-def grid():
-    E0, N0 = en(EXT[0], EXT[1])
-    E1, N1 = en(EXT[2], EXT[3])
+def grid(ext=EXT):
+    E0, N0 = en(ext[0], ext[1])
+    E1, N1 = en(ext[2], ext[3])
     W, H = int((E1 - E0) / CELL), int((N1 - N0) / CELL)
     E = E0 + np.arange(W) * CELL
     N = N1 - np.arange(H) * CELL  # Zeile 0 = Norden
@@ -66,15 +66,15 @@ def dem(lon, lat):
     return bilinear(mos, GY, GX)
 
 
-def worldcover(lon, lat):
-    f = os.path.join(TMP, "worldcover.npz")
+def worldcover(lon, lat, ext=EXT, tag=""):
+    f = os.path.join(TMP, f"worldcover{tag}.npz")
     if not os.path.exists(f):
         import rasterio
         from rasterio.windows import from_bounds
         os.environ.setdefault("GDAL_HTTP_PROXY", os.environ.get("HTTPS_PROXY", ""))
         u = "/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N45E006_Map.tif"
         with rasterio.open(u) as r:
-            w = from_bounds(EXT[0], EXT[1], EXT[2], EXT[3], r.transform)
+            w = from_bounds(ext[0], ext[1], ext[2], ext[3], r.transform)
             a = r.read(1, window=w)
             t = r.window_transform(w)
         np.savez_compressed(f, a=a, t=np.array([t.c, t.a, t.f, t.e]))
@@ -124,33 +124,33 @@ def texture(h, lc, sun, exag):
     soft = blur(noise, 0.7)
     soft = np.clip((soft - soft.mean()) / (soft.std() + 1e-6) * 0.5 + 0.5, 0, 1)
 
-    snow = np.array([0.97, 0.98, 1.0], np.float32)
-    rock = np.array([0.56, 0.59, 0.66], np.float32)
-    dark_rock = np.array([0.36, 0.40, 0.48], np.float32)
-    tree = np.array([0.16, 0.30, 0.24], np.float32)
-    ice = np.array([0.90, 0.95, 1.0], np.float32)
-    water = np.array([0.62, 0.72, 0.82], np.float32)
+    snow = np.array([0.985, 0.99, 1.0], np.float32)
+    rock = np.array([0.66, 0.69, 0.75], np.float32)
+    dark_rock = np.array([0.46, 0.50, 0.58], np.float32)
+    tree = np.array([0.66, 0.69, 0.73], np.float32)
+    ice = np.array([0.93, 0.96, 1.0], np.float32)
+    water = np.array([0.74, 0.81, 0.88], np.float32)
 
     alb = np.broadcast_to(snow, h.shape + (3,)).copy()
     # Fels: steile Hänge, auf Fels-Flächen schon ab geringerer Neigung; Schneestreifen über Rauschen
     bare = (lc == 60)
-    thr = np.where(bare, 30, 38) + fine * 3
+    thr = np.where(bare, 32, 40) + fine * 3
     rk = np.clip((slope - thr) / 10, 0, 1)
-    dk = np.clip((slope - 45) / 15 + fine * 0.15, 0, 1)  # Wände dunkler
+    dk = np.clip((slope - 48) / 15 + fine * 0.15, 0, 1)  # Wände dunkler
     rcol = rock + (dark_rock - rock) * dk[..., None]
     alb = alb + (rcol - alb) * rk[..., None]
     gl = (lc == 70) & (slope < 36)
     alb[gl] = ice
-    # Wald: dunkle Baumpunkte auf Schnee
-    fd = np.clip(blur((lc == 10).astype(np.float32), 1.2) * 1.3, 0, 1)
-    alb = alb + (tree - alb) * (fd * (0.45 + 0.45 * soft))[..., None]
+    # Wald: helle, dezente Winterbaum-Struktur statt dunklem Grün (wie offizielle Panoramen)
+    fd = np.clip(blur((lc == 10).astype(np.float32), 1.2) * 1.2, 0, 1)
+    alb = alb + (tree - alb) * (fd * (0.28 + 0.34 * soft))[..., None]
     alb[lc == 80] = water
 
-    amb = np.array([0.58, 0.66, 0.82], np.float32)  # Schatten bläulich
-    sunc = np.array([0.50, 0.42, 0.28], np.float32)
-    sky = (0.80 + 0.20 * nz_)[..., None]
+    amb = np.array([0.68, 0.74, 0.84], np.float32)  # helle, weiche Schatten
+    sunc = np.array([0.40, 0.38, 0.34], np.float32)
+    sky = (0.82 + 0.18 * nz_)[..., None]
     col = alb * (amb * sky + sunc * lam[..., None])
-    return np.clip(col, 0, 1.2).astype(np.float32)
+    return np.clip(col, 0, 1.15).astype(np.float32)
 
 
 # ---------------- Kamera ----------------
@@ -198,7 +198,7 @@ def render(v, hgrid, tex, g0):
     vbuf = np.empty((S, W), np.float32)
     gone = np.empty((S, W), bool)
     cbuf = np.empty((S, W, 3), np.float16)
-    haze = np.array([0.90, 0.93, 0.97], np.float32)
+    haze = np.array([0.95, 0.965, 0.99], np.float32)
     for k, z in enumerate(zs):
         x = s * z
         E = c.E + z * c.sb + x * c.cb
@@ -218,11 +218,11 @@ def render(v, hgrid, tex, g0):
     rows = np.arange(H, dtype=np.float32) + 0.5
     img = np.empty((H, W, 3), np.float32)
     depth = np.full((H, W), np.inf, np.float32)
-    top = np.array([0.80, 0.87, 0.95], np.float32)
-    hor = np.array([0.93, 0.95, 0.98], np.float32)
+    top = np.array([0.96, 0.975, 0.995], np.float32)
+    hor = np.array([0.99, 0.995, 1.0], np.float32)
     tt = np.clip(rows / max(c.V0, 1), 0, 1)[:, None] ** 1.6
     skycol = top + (hor - top) * tt
-    fog = np.array([0.95, 0.96, 0.98], np.float32)
+    fog = np.array([0.97, 0.98, 0.995], np.float32)
     for j in range(W):
         k = np.searchsorted(-ymin[:, j], -rows, side="left")
         hit = k < S
@@ -310,7 +310,10 @@ def overlay(v, hgrid, dep, g0, geo):
     for p in geo["pistes"]:
         for q in line(p["c"], "piste"):
             if any(x[2] for x in q):
-                pistes.append({"d": p["d"], "p": [x for x in q]})
+                item = {"d": p["d"], "p": [x for x in q]}
+                if p.get("r"):
+                    item["r"] = p["r"]
+                pistes.append(item)
 
     return {"lifts": lifts, "pistes": pistes}
 
@@ -323,8 +326,10 @@ VIEWS = {
                cut=[7.90, 46.6345, 8.04, 46.6265]),  # Lütschental: Nordhang weg
     "fi": dict(lon=8.0803, lat=46.5269, alt=5500, bearing=-10.2, fov=30.0, horizon=0.165, bend=4.46, exag=1.45,
                cut=[7.98, 46.6175, 8.12, 46.6315]),  # Grindelwald: alles südlich weg
-    "mu": dict(lon=8.0162, lat=46.5842, alt=5500, bearing=257.6, fov=30.0, horizon=-0.134, bend=0.0, exag=1.45,
-               cut=[7.915, 46.62, 7.905, 46.54]),  # Lauterbrunnental: Wengener Seite weg
+    "mu": dict(lon=8.0162, lat=46.5842, alt=5500, bearing=263.0, fov=36.0, horizon=-0.06, bend=0.0, exag=1.45,
+               cut=[7.922, 46.62, 7.912, 46.54]),  # Lauterbrunnental: Wengener Seite weg, inkl. Lauterbrunnen & Stechelberg
+    "ad": dict(lon=7.5150, lat=46.5550, alt=7400, bearing=177.0, fov=60.0, horizon=0.04, bend=0.0, exag=1.45,
+               cut=[7.35, 46.510, 7.70, 46.510], ext=(7.28, 46.28, 7.80, 46.62)),  # Adelboden-Lenk von N auf Wildstrubel
 }
 for _v in VIEWS.values():
     _v.update(w=2400, h=1744)
@@ -336,14 +341,19 @@ def main():
         if a.startswith("{"):
             for k, o in json.loads(a).items():
                 VIEWS[k].update(o)
-    E0, N1, W, H, lon, lat = grid()
-    print("grid", W, H, file=sys.stderr)
-    h = dem(lon, lat).astype(np.float32)
-    h = blur(h, 1)
-    lc = worldcover(lon, lat)
     geo = json.load(open(os.path.join(HERE, "..", "data", "geo.json")))
+    cache = {}
     for name in only:
         v = VIEWS[name]
+        ext = v.get("ext", EXT)
+        if ext not in cache:
+            E0, N1, W, H, lon, lat = grid(ext)
+            print("grid", name, W, H, file=sys.stderr)
+            h = blur(dem(lon, lat).astype(np.float32), 1)
+            tag = "" if ext == EXT else "_" + name
+            lc = worldcover(lon, lat, ext, tag)
+            cache[ext] = (E0, N1, h, lc)
+        E0, N1, h, lc = cache[ext]
         b = math.radians(v["bearing"])
         # Sonne von links (leicht von hinten), 32° hoch: Grate und Mulden werden lesbar
         az = b + math.pi + math.radians(80)

@@ -12,10 +12,10 @@ from shapely.geometry import LineString
 
 OV = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com"
 REL = os.environ.get("OVERTURE_RELEASE", "release/2026-11-18.0")
-BBOX = (7.75, 46.48, 8.16, 46.72)
+BBOXES = [(7.75, 46.48, 8.16, 46.72), (7.44, 46.42, 7.62, 46.52)]
 CACHE = os.path.join(os.environ.get("TMPDIR", "/tmp"), "overture")
 OUT = os.path.join(os.path.dirname(__file__), "..", "data", "geo.json")
-CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560)}
+CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560), "ad": (7.510, 46.463)}
 S = requests.Session()
 
 
@@ -38,9 +38,13 @@ class RangeFile(io.RawIOBase):
         return n
 
 
+def in_any_bbox(xmin, xmax, ymin, ymax):
+    return any(xmin <= b[2] and xmax >= b[0] and ymin <= b[3] and ymax >= b[1] for b in BBOXES)
+
+
 def overture(theme, cols):
     os.makedirs(CACHE, exist_ok=True)
-    f = os.path.join(CACHE, theme.replace("/", "_") + ".parquet")
+    f = os.path.join(CACHE, theme.replace("/", "_") + "_v2.parquet")
     if os.path.exists(f):
         return pq.read_table(f).to_pylist()
     x = S.get(f"{OV}/?list-type=2&prefix={REL}/theme={theme}/").text
@@ -54,16 +58,17 @@ def overture(theme, cols):
                 c = md.row_group(i).column(j)
                 if c.path_in_schema.startswith("bbox.") and c.statistics:
                     st[c.path_in_schema] = (c.statistics.min, c.statistics.max)
-            if len(st) == 4 and (st["bbox.xmin"][0] > BBOX[2] or st["bbox.xmax"][1] < BBOX[0]
-                                 or st["bbox.ymin"][0] > BBOX[3] or st["bbox.ymax"][1] < BBOX[1]):
+            if len(st) == 4 and not in_any_bbox(st["bbox.xmin"][0], st["bbox.xmax"][1],
+                                                st["bbox.ymin"][0], st["bbox.ymax"][1]):
                 continue
             rgs.append(i)
         print(theme, key[-40:], len(rgs), "row groups", file=sys.stderr)
         if rgs:
             tb = pf.read_row_groups(rgs, columns=[c for c in cols if c in names])
             bb = tb.column("bbox").to_pylist()
-            parts.append(tb.take([i for i, b in enumerate(bb) if b["xmin"] <= BBOX[2] and b["xmax"] >= BBOX[0]
-                                  and b["ymin"] <= BBOX[3] and b["ymax"] >= BBOX[1]]))
+            idx = [i for i, b in enumerate(bb) if in_any_bbox(b["xmin"], b["xmax"], b["ymin"], b["ymax"])]
+            if idx:
+                parts.append(tb.take(idx))
     tb = pa.concat_tables(parts)
     pq.write_table(tb, f)
     return tb.to_pylist()
@@ -84,7 +89,7 @@ def coords(g, nd=5):
 
 
 KIND = {"chair_lift": "chair", "gondola": "gondola", "cable_car": "cable", "mixed_lift": "gondola",
-        "t-bar": "drag", "j-bar": "drag", "platter": "drag", "drag_lift": "drag", "rope_tow": "drag"}
+        "t-bar": "drag", "j-bar": "drag", "platter": "drag", "drag_lift": "drag", "rope_tow": "drag", "magic_carpet": "drag"}
 
 
 def main():
@@ -162,7 +167,8 @@ def main():
     # automatisch über den Namen (Seilbahnen/Lifte mit OSM-Namen)
     for l in lifts:
         ctr = CENTERS[l["area"]]
-        if l["name"] and math.hypot((l["c"][0] - ctr[0]) * 0.69, l["c"][1] - ctr[1]) < 0.04:
+        rad = 0.06 if l["area"] == "ad" else 0.04
+        if l["name"] and math.hypot((l["c"][0] - ctr[0]) * 0.69, l["c"][1] - ctr[1]) < rad:
             put(l["area"] + "|" + norm(re.sub(r"^(Sesselbahn|Skilift|Luftseilbahn)\s+", "", l["name"])), l["kind"], l["g"])
 
     # Bahnen, deren Namen im PDF anders heissen oder die aus Teilstücken bestehen
@@ -181,7 +187,8 @@ def main():
         put("fi|" + k, "gondola", l["g"])
     put("fi|bodmilift", "drag", find("Bodmi 1")[0]["g"])
     put("fi|bodmiarena", "drag", find("Bodmi 2")[0]["g"])
-    put("mu|lauterbrunnen-mürren", "rail", find("Mürrenbahn")[0]["g"], rail(ST["GA"], ST["MU"]))
+    put("mu|lauterbrunnen-mürren", "rail", rail(ST["GA"], ST["MU"]))
+    put("mu|lauterbrunnen-grütschalp", "cable", find("Mürrenbahn")[0]["g"])
     comp = [e for e in G.edges(data=True) if e[2]["cls"] == "funicular" and abs(e[0][0] - 7.893) < 0.012 and abs(e[0][1] - 46.564) < 0.008]
     if comp:
         sub = nx.Graph([(a, b) for a, b, _ in comp])
@@ -191,9 +198,16 @@ def main():
     put("mu|mürren-birg", "cable", find("Mürren - Birg")[0]["g"])
     put("mu|gimmelwald-mürren", "cable", find("Gimmelwald – Mürren")[0]["g"])
     put("mu|stechelberg-gimmelwald", "cable", find("Stechelberg – Gimmelwald")[0]["g"])
+    put("mu|stechelberg-mürren", "cable", find("Stechelberg - Mürren")[0]["g"])
     put("mu|birg-schilthorn", "cable", find("Birg - Schilthorn")[0]["g"])
     put("mu|allmiboden", "drag", find("Allmendhubel", kind="drag")[0]["g"])
     put("mu|allmendhubel", "drag", find("Allmendhubel", kind="drag")[0]["g"])
+    # Adelboden-Lenk Hauptgebiet: Namen in OSM vs. adelboden-lenk.ch
+    put("ad|höchsthorn", "chair", find("Bergläger - Höchsthorn")[0]["g"])
+    put("ad|metschstand", "chair", find("Metschmaad - Metschstand")[0]["g"])
+    put("ad|kleinskiliftlurnigegge", "drag", find("Lurnigegge")[0]["g"])
+    put("ad|förderbandbühlberg", "drag", find("", (7.4712, 46.4531), "drag", 0.005)[0]["g"])
+    put("ad|förderbandgeils", "drag", find("", (7.5091, 46.4580), "drag", 0.005)[0]["g"])
 
     # --- Pisten (nur Linien, Abfahrt)
     pistes = []
@@ -203,9 +217,19 @@ def main():
         g = wkb.loads(r["geometry"])
         if g.geom_type != "LineString":
             continue
-        d = dict(r["source_tags"] or []).get("piste:difficulty") or "intermediate"
+        tags = dict(r["source_tags"] or [])
+        d = tags.get("piste:difficulty") or "intermediate"
         d = {"novice": "easy", "expert": "advanced"}.get(d, d)
-        pistes.append({"d": d, "n": (r["names"] or {}).get("primary") or "", "c": coords(g.simplify(0.00003))})
+        ref = (tags.get("piste:ref") or tags.get("ref") or "").strip()
+        nm = (r["names"] or {}).get("primary") or ""
+        if not ref and nm:
+            m = re.match(r"^(\d{1,3}[a-z]?)\b", nm)
+            if m:
+                ref = m.group(1)
+        p = {"d": d, "n": nm, "c": coords(g.simplify(0.00003))}
+        if ref:
+            p["r"] = ref
+        pistes.append(p)
 
     # --- Stationen: Endpunkte der Linien mit Namen
     def end(g, f):  # Endpunkt der Linie, der f (min/max nach Länge) erfüllt

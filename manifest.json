@@ -1,7 +1,7 @@
 {
-  "name": "CoreLine",
-  "short_name": "CoreLine",
-  "description": "Live-Status aller Bahnen in Grindelwald-Wengen, First und Mürren-Schilthorn, mit Panoramakarte, Wetter, Schnee und Webcams.",
+  "name": "CoreLifts",
+  "short_name": "CoreLifts",
+  "description": "Live-Status aller Bahnen in Grindelwald-Wengen, First, Mürren-Schilthorn und Adelboden-Lenk, mit Panoramakarte, Wetter, Schnee und Webcams.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0b1620",

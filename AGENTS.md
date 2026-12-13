@@ -1,4 +1,4 @@
-# CoreLine — Agent & Architecture Guide
+# CoreLifts — Agent & Architecture Guide
 
 Read this before editing anything. This app is intentionally small, fast, and zero-server. Keep it that way.
 
