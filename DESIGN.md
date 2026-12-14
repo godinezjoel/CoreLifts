@@ -6,7 +6,8 @@ CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app designed for
 
 ## 1. Visual Direction
 
-- **Light-mode monochrome first:** Cool alpine paper background (`#f5f6f7`) with pure white cards (`#ffffff`), crisp hairline borders (`#e2e5e9`), and high-contrast ink (`#111418`).
+- **Light-mode monochrome first:** Warm paper background (`#FAFAF8`), map ground `#E9E9E6`, white surfaces, hairline borders (`#E3E3E0`) and charcoal ink (`#1C1C1C`). Dark mode mirrors this (`#121211` / `#1E1E1D` / `#F2F2EF`).
+- **Layout (phone `< 900px`, desktop `≥ 900px`):** The map fills the screen. Phone: resort picker + weather button on top, status chips below, zoom controls bottom-right, floating glass tab bar (Karte, Wetter, Webcams) at the bottom, details in a bottom sheet. Desktop: picker top-left, glass tabs top-centre, weather button top-right, details in a 360px right panel. The weather tab uses a flat, condition-coloured sky with white text; webcams are a 1/2/3-column grid with a large viewer.
 - **One accent color:** Alpine blue (`#0b66c3`) reserved strictly for interactive focus, fresh-snow highlights, and links — never decorative washes or gradients.
 - **No emojis:** All weather, snow, wind, and UI indicators use authored monochrome SVG icons on a consistent `24×24` viewBox with `1.75px` rounded strokes.
 - **No eyebrows:** Never place uppercase tracked-out kicker/eyebrow labels above headings or groups. Use sentence case and weight/size hierarchy instead.
@@ -18,7 +19,7 @@ CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app designed for
 
 | Token | Hex | Role | Contrast |
 | --- | --- | --- | --- |
-| `--bg` | `#f5f6f7` | Page canvas | — |
+| `--bg` | `#FAFAF8` | Page canvas | — |
 | `--surface` | `#ffffff` | Primary card & active tab thumb | — |
 | `--surface-2` | `#eef0f2` | Segmented control track, snow depth track, skeleton | — |
 | `--line` | `#e2e5e9` | 1px hairline card borders & internal dividers | — |
