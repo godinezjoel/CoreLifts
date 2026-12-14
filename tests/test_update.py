@@ -124,9 +124,20 @@ class TestUpdate(unittest.TestCase):
     def test_extract_close_time(self):
         self.assertEqual(update._extract_close_time("Betriebszeiten 09:00 - 16:15"), "16:15")
         self.assertEqual(update._extract_close_time("8:20 - 16:50"), "16:50")
+        self.assertEqual(update._extract_hours("Betriebszeiten 8:20 - 16:50"), ("08:20", "16:50"))
         ad_html = "05.12.2026 - 15.01.2027 | 08:00 - 16:30 16.01.2027 - 04.04.2027 | 08:00 - 17:00"
         self.assertEqual(update._extract_close_time(ad_html, dt.date(2026, 12, 13)), "16:30")
         self.assertEqual(update._extract_close_time(ad_html, dt.date(2027, 2, 10)), "17:00")
+        self.assertEqual(update._extract_hours(ad_html, dt.date(2026, 12, 13)), ("08:00", "16:30"))
+
+    def test_area_hours_filters_commuter_transit(self):
+        groups = [{"g": "Bahnen", "items": [
+            {"n": "Stechelberg - Gimmelwald", "s": "o", "from": "06:25", "to": "23:57"},
+            {"n": "Gimmelwald - Mürren", "s": "o", "from": "06:30", "to": "00:04"},
+            {"n": "Mürren - Birg", "s": "o", "from": "08:00", "to": "17:00"},
+            {"n": "Birg - Schilthorn", "s": "o", "from": "08:25", "to": "16:50"},
+        ]}]
+        self.assertEqual(update._area_hours(groups), ["06:25", "17:00"])
 
     def test_parse_avalanche(self):
         sample = {
