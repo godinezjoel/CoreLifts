@@ -103,12 +103,13 @@ def get(url, **kw):
     raise RuntimeError("failed " + url)
 
 
-def _extract_close_time(text, today=None):
-    """Extrahiert die aktuelle Schliesszeit (HH:MM) aus Betriebszeiten-Text."""
+def _extract_hours(text, today=None):
+    """Extrahiert Öffnungs- und Schliesszeit (HH:MM, HH:MM) aus Betriebszeiten-Text."""
     if not text:
-        return None
+        return None, None
     clean = re.sub(r"<[^>]+>", " ", text)
     clean = re.sub(r"\s+", " ", clean)
+    pat = r"(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})"
     if today is not None:
         blocks = list(re.finditer(r"(\d{2}\.\d{2}\.\d{4})\s*[-–]\s*(\d{2}\.\d{2}\.\d{4})", clean))
         for i, m in enumerate(blocks):
@@ -119,11 +120,33 @@ def _extract_close_time(text, today=None):
                 continue
             if d0 <= today <= d1:
                 end = blocks[i + 1].start() if i + 1 < len(blocks) else len(clean)
-                tm = re.search(r"\d{1,2}:\d{2}\s*[-–]\s*(\d{1,2}):(\d{2})", clean[m.end():end])
+                tm = re.search(pat, clean[m.end():end])
                 if tm:
-                    return f"{int(tm.group(1)):02d}:{tm.group(2)}"
-    tm = re.search(r"\d{1,2}:\d{2}\s*[-–]\s*(\d{1,2}):(\d{2})", clean)
-    return f"{int(tm.group(1)):02d}:{tm.group(2)}" if tm else None
+                    return f"{int(tm.group(1)):02d}:{tm.group(2)}", f"{int(tm.group(3)):02d}:{tm.group(4)}"
+    tm = re.search(pat, clean)
+    if tm:
+        return f"{int(tm.group(1)):02d}:{tm.group(2)}", f"{int(tm.group(3)):02d}:{tm.group(4)}"
+    return None, None
+
+
+def _extract_close_time(text, today=None):
+    """Extrahiert die aktuelle Schliesszeit (HH:MM) aus Betriebszeiten-Text."""
+    return _extract_hours(text, today=today)[1]
+
+
+def _area_hours(groups):
+    """Berechnet reguläre Skibetriebszeiten [von, bis] eines Gebiets (ohne Spät-/Pendelbahnen nach 19:30)."""
+    def to_min(t):
+        h, m = map(int, t.split(":"))
+        return h * 60 + m
+
+    items = [it for g in groups for it in g.get("items", [])]
+    for pool in ([it for it in items if it.get("s") == "o"], items):
+        opens = [it["from"] for it in pool if it.get("from") and 360 <= to_min(it["from"]) <= 720]
+        closes = [it["to"] for it in pool if it.get("to") and 780 <= to_min(it["to"]) <= 1170]
+        if opens or closes:
+            return [min(opens, key=to_min) if opens else None, max(closes, key=to_min) if closes else None]
+    return None
 
 
 # ---------------- Jungfrau Live-JSON ----------------
@@ -174,7 +197,9 @@ def parse_resort(data):
             item = {"n": name, "s": STATUS_MAP.get(l.get("status"), "c")}
             if kind:
                 item["k"] = kind
-            to = _extract_close_time(l.get("info"))
+            fr, to = _extract_hours(l.get("info"))
+            if fr:
+                item["from"] = fr
             if to:
                 item["to"] = to
             by_grp.setdefault(grp, []).append(item)
@@ -204,8 +229,10 @@ def parse_resort(data):
             "quality": QUALITY_DE.get(cond) if cond and cond != "UNAVAILABLE" else None,
             "aval": int(aval) if aval else None,
             "alt": f"{valley_el}–{peak_el} m" if valley_el and peak_el else None,
+            "hours": _area_hours(groups),
             "info": info,
-            "groups": groups,
+            "hours": _area_hours(groups),
+        "groups": groups,
             "sections": sections,
         }
         n_lifts = sum(len(g["items"]) for g in groups)
@@ -239,7 +266,9 @@ def _parse_adelboden_items(block, today=None):
         code = {"success": "o", "warning": "p"}.get(st.group(1) if st else "", "c")
         item = {"n": name, "s": code}
         if today is not None:
-            to = _extract_close_time(p, today=today)
+            fr, to = _extract_hours(p, today=today)
+            if fr:
+                item["from"] = fr
             if to:
                 item["to"] = to
         out.append((ic.group(1) if ic else "", item))
@@ -286,6 +315,7 @@ def parse_adelboden(html_text, today=None):
         "aval": None,
         "alt": "1260–2330 m",
         "info": None,
+        "hours": _area_hours(groups),
         "groups": groups,
         "sections": sections,
     }

@@ -24,7 +24,7 @@ Read this before editing anything. This app is intentionally small, fast, and ze
 ## 3. Frontend & UX Rules (`index.html` & `DESIGN.md`)
 
 - **Follow `DESIGN.md`:** Light-mode monochrome palette, single accent (`#0b66c3`), one system font, restrained radii (`4/6/10px`), no emojis (authored SVG icons only), no uppercase eyebrows, phone-first responsive grid.
-- **Lift status comes first:** Keep the lift list card directly below the map (collapsed by default, expanding on tap) and secondary sections (Weather, Snow, Webcams) compact/collapsible below it. Keep the map clean without a legend below it, and keep lift labels pinned to fixed map coordinates so they don't jump when panning.
+- **Lift status comes first:** Full-screen map is the home screen; the lift summary chip (`x/y Lifte offen`) sits directly under the resort picker and opens the full lift list (bottom sheet on phones, right panel on desktop). Weather and Webcams are separate tabs in the floating glass nav. Keep the map clean without a legend, and keep lift labels pinned to fixed map coordinates so they don't jump when panning.
 - **Color & accessibility (WCAG AA in light and dark mode):**
   - **Red is reserved for intermediate pistes.** Closed lifts must be **grey / dashed**, never solid red.
   - **Never rely on color alone** for open/closed/prep status — always pair with a symbol (`✓` / `✕` / `◐`) or text label.
