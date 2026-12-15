@@ -7,11 +7,12 @@ Orts- und Webcam-Koordinaten exakt darauf.
 Ausgabe:
   assets/pano-<gebiet>.webp       (Hellmodus)
   assets/pano-<gebiet>-dark.webp  (Dunkelmodus)
-  assets/pano-<gebiet>.json       (projizierte Linien, Gipfel, Orte, Webcams)
+  assets/pano-<gebiet>.json       (projizierte Linien, Gipfel, Orte, Webcams, Schneestationen)
 
 Einmalig lokal ausführen:
   pip install numpy scipy pillow requests rasterio
   python scripts/panorama.py [gw fi mu ad]
+  python scripts/panorama.py stations        (nur Schneestationen neu setzen, braucht kein rasterio)
   PREVIEW=0.45 python scripts/panorama.py   (schnelle Vorschau)
 
 Höhen: Terrarium Terrain Tiles (AWS Open Data). Wald/Gletscher/Wasser: ESA WorldCover 2021 (CC BY 4.0).
@@ -408,6 +409,59 @@ LANDMARKS = {
 }
 
 
+# SLF-Schneestationen (WGS84, measurement-api.slf.ch); Messwerte kommen zur Laufzeit über den Code aus data.json
+SNOW_STATIONS = {
+    "SCH2": (7.83473, 46.57692), "ADE2": (7.58263, 46.43437), "MAE2": (7.94354, 46.61865), "LHO2": (7.94374, 46.58279),
+    "ELS2": (7.64164, 46.52960), "FIR2": (8.06440, 46.66878), "OTT2": (7.56164, 46.53970), "FAE2": (7.49525, 46.52041),
+    "1GD0": (8.06432, 46.65792), "1MR0": (7.89018, 46.55844), "1GB0": (8.05139, 46.64728), "1AD0": (7.56071, 46.49204),
+    "1WE0": (7.92132, 46.60644), "1LB0": (7.91190, 46.58894),
+}
+
+
+def stations(name, v):
+    """Projiziert die Schneestationen des Gebiets, die im Bild und höchstens knapp hinter einem Grat liegen."""
+    c = Cam(v)
+
+    def ground(E, N):
+        h = dem(LON0 + E / MX, LAT0 + N / MY).astype(np.float64)
+        if v.get("flat_cut"):
+            lon1, lat1, lon2, lat2, vh = v["flat_cut"]
+            (aE, aN), (bE, bN) = en(lon1, lat1), en(lon2, lat2)
+            dx, dy = float(bE - aE), float(bN - aN)
+            side = 1.0 if (dx * (c.N - aN) - dy * (c.E - aE)) > 0 else -1.0
+            w = np.clip(((dx * (N - aN) - dy * (E - aE)) / math.hypot(dx, dy) * side + 150.0) / 450.0, 0.0, 1.0)
+            h = h * (1.0 - w) + vh * w
+        return h * v["exag"]
+
+    out = []
+    for code, (lon, lat) in SNOW_STATIONS.items():
+        if area_of((lon, lat)) != name:
+            continue
+        E, N = en([lon], [lat])
+        u, w, z = c.project(E, N, ground(E, N) + 25.0)
+        x, y = int(round(float(u[0]))), int(round(float(w[0])))
+        if z[0] < c.zmin or not (24 <= x <= c.W - 24 and 20 <= y <= c.H - 20) or not c.kept(E, N)[0]:
+            continue
+        t = np.linspace(c.zmin / z[0], 0.985, 500)
+        pe, pn = c.E + (E - c.E) * t, c.N + (N - c.N) * t
+        ridge = c.project(pe, pn, np.where(c.kept(pe, pn), ground(pe, pn), -20000.0))[1].min()
+        print(f"  {name} {code}: {x},{y}, verdeckt {max(0.0, y - ridge):.0f} px", file=sys.stderr)
+        if y - ridge <= 60:
+            out.append({"c": code, "x": x, "y": y})
+    return out
+
+
+def update_stations():
+    """Nur die Stationspunkte in den bestehenden pano-*.json erneuern (ohne neu zu rendern)."""
+    for name, v in VIEWS.items():
+        pf = os.path.join(ASSETS, f"pano-{name}.json")
+        with open(pf, encoding="utf-8") as fp:
+            p = json.load(fp)
+        p["snow"] = stations(name, dict(v, w=p["w"], h=p["h"]))
+        with open(pf, "w", encoding="utf-8", newline="\n") as fp:
+            json.dump(p, fp, ensure_ascii=False, separators=(",", ":"))
+
+
 def area_of(c):
     return min(CENTERS, key=lambda k: math.hypot((c[0] - CENTERS[k][0]) * 0.69, c[1] - CENTERS[k][1]))
 
@@ -589,7 +643,7 @@ def main():
         pf = os.path.join(ASSETS, f"pano-{name}.json")
         with open(pf, "w", encoding="utf-8") as fp:
             json.dump({"img": f"assets/pano-{name}.webp", "imgDark": f"assets/pano-{name}-dark.webp",
-                       "w": v["w"], "h": v["h"], **ov}, fp, ensure_ascii=False, separators=(",", ":"))
+                       "w": v["w"], "h": v["h"], **ov, "snow": stations(name, v)}, fp, ensure_ascii=False, separators=(",", ":"))
         if dbg:
             os.makedirs(dbg, exist_ok=True)
             di = im_l.copy()
@@ -604,4 +658,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    update_stations() if sys.argv[1:] == ["stations"] else main()

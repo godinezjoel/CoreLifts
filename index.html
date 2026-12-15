@@ -134,6 +134,9 @@ main{position:absolute;inset:0;z-index:1}
 .cmk{width:27px;height:27px;justify-content:center;border-radius:14px;background:rgba(15,23,42,.66);border:1px solid rgba(255,255,255,.26);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.24);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .cmk:hover{background:rgba(15,23,42,.86);border-color:#fff;color:#fff}
 .lb>.cmk::after{inset:-9px}
+/* Schneestation: gleiche Form, Flocke in Schneeblau */
+.snk{color:#BAE6FD}
+.lb.sel>.snk{background:rgba(15,23,42,.9);border-color:#fff;color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.45)}
 /* Orts- und Gipfelbeschriftungen (ruhige Kartografie-Typografie, Tag dunkel / Nacht hell) */
 .lb>.gl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility 0s .18s;text-align:center;white-space:nowrap;text-shadow:0 0 3px rgba(255,255,255,.95),0 0 6px rgba(255,255,255,.85)}
 .lb.on>.gl{opacity:1;visibility:visible;transition:opacity .18s ease}
@@ -152,6 +155,15 @@ main{position:absolute;inset:0;z-index:1}
 #vmap.loading #maploading{opacity:1}
 @keyframes sp{to{transform:rotate(360deg)}}
 
+/* Startbild: deckt nur echtes Laden ab (verschwindet mit der fertigen Karte, spätestens nach 2,5 s) */
+#splash{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--bg);transition:opacity .3s ease}
+#splash.out{opacity:0;pointer-events:none}
+#splash img{width:64px;height:64px;filter:invert(1)}
+#splash svg{width:200px;height:68px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#splash path{stroke-dasharray:1;animation:draw 1.1s var(--ease) both}
+#splash .cab{stroke:var(--acc);stroke-width:1.5;animation-delay:.35s}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+
 /* chips, controls, attribution */
 .chip{position:absolute;left:calc(var(--side) + var(--sl));display:flex;align-items:center;padding:0 11px;background:rgba(15,23,42,.46);border:1px solid rgba(255,255,255,.22);border-radius:8px;font-size:12px;font-weight:500;white-space:nowrap;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);z-index:6}
 .chip b{font-weight:600;font-variant-numeric:tabular-nums}
@@ -162,7 +174,9 @@ main{position:absolute;inset:0;z-index:1}
 #chip2{top:calc(102px + var(--st));height:27px;gap:6px}
 #chip2 .warn{font-weight:600;color:#FDE68A}
 #chip3{top:calc(133px + var(--st));height:26px;gap:6px}
-#chip3[hidden]{display:none}
+#chip3[hidden],#chip4[hidden]{display:none}
+#chip4{top:calc(163px + var(--st));height:26px;gap:6px;font-weight:600;color:#FDE68A}
+#chip3[hidden]+#chip4{top:calc(133px + var(--st))}
 #ctrls{position:absolute;right:calc(var(--side) + var(--sr));bottom:calc(100px + var(--sb));display:flex;flex-direction:column;gap:8px;transition:bottom .26s var(--ease);z-index:6}
 #ctrls.gone{opacity:0;visibility:hidden}
 .zg{display:flex;flex-direction:column;background:rgba(15,23,42,.48);border:1px solid rgba(255,255,255,.22);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.22);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:hidden}
@@ -198,6 +212,11 @@ main{position:absolute;inset:0;z-index:1}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
 .tiles>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:var(--tile);border-radius:8px;min-width:0}
 .tiles>div.w2{grid-column:span 2}
+.snb{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:12px;padding:12px;background:var(--tile);border-radius:8px}
+.snb b{display:block;font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.snb b small{font-size:16px;font-weight:500;color:var(--ink-3)}
+.snb span{display:block;font-size:12px;font-weight:500;color:var(--ink-3)}
+.snb svg{display:block;margin-bottom:4px}
 .tiles span{font-size:12px;font-weight:500;color:var(--ink-3)}
 .tiles b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
 .foot{margin-top:12px;font-size:12px;color:var(--ink-3)}
@@ -224,6 +243,7 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .sum>div{padding:10px 12px;background:var(--tile);border-radius:8px;min-width:0}
 .sum b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:18px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.25}
 .sum b small{font-size:13px;font-weight:500;color:var(--ink-3)}
+.sum .ic{min-height:40px}.sum .ic svg{color:var(--ink-2);margin-right:2px}
 .sum>div>span{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--ink-3)}
 .av{display:inline-grid;place-items:center;min-width:26px;height:24px;padding:0 7px;border-radius:5px;color:#111418;font-size:14px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .av.l4,.av.l5{color:#fff}
@@ -244,6 +264,9 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 #wxb .wt{display:flex;flex-direction:column;gap:1px;text-align:left}
 #wxb b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
 #wxb span{font-size:11px;font-weight:500;color:rgba(255,255,255,.78);white-space:nowrap}
+#stamp.warn{color:#FDE68A}
+#app:not([data-tab=weather]) #stamp{display:none!important}
+.stale{display:flex;align-items:center;justify-content:center;gap:6px;margin:10px auto 0;font-size:13px;font-weight:600;color:#FDE68A}
 #stamp{display:none;height:24px;align-items:center;padding:0 9px;background:rgba(15,23,42,.34);border:1px solid rgba(255,255,255,.24);border-radius:6px;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:auto;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 #app:not([data-tab=map]) #wxb{display:none}
 #app:not([data-tab=map]) #stamp{display:flex}
@@ -476,7 +499,10 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .cc{display:flex;flex-direction:column;gap:10px;padding:10px;border-radius:14px;background:rgba(15,23,42,.28);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);text-align:left;width:100%;color:#fff;transition:background .16s ease,border-color .16s ease}
 .cc:hover{background:rgba(15,23,42,.4);border-color:rgba(255,255,255,.28)}
 .cimg{position:relative;width:100%;aspect-ratio:16/9;border-radius:9px;overflow:hidden;border:1px solid rgba(255,255,255,.14);background:rgba(15,23,42,.45)}
-.cimg img{display:block;width:100%;height:100%;object-fit:cover}
+.cimg img{position:relative;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s ease}
+.cc.ok .cimg img{opacity:1}
+.cc:not(.ok):not(.err) .cimg::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.12),transparent);animation:shim 1.4s linear infinite}
+@keyframes shim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .cimg .off{display:none;position:absolute;inset:0;place-items:center;font-size:13px;color:var(--ink-3)}
 .cc.err .cimg img{display:none}.cc.err .cimg .off{display:grid}
 .tag{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;font-size:11px;font-weight:600}
@@ -515,10 +541,7 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 /* webcam rewind bar (Roundshot 360° archive) */
 #cvrw{display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06)}
 #cvrw[hidden]{display:none}
-.cvrw-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.cvdays{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:8px;background:rgba(15,23,42,.5);border:1px solid rgba(255,255,255,.14)}
-.cvdays button{min-height:32px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;color:rgba(255,255,255,.8);white-space:nowrap}
-.cvdays button[aria-pressed=true]{background:rgba(255,255,255,.22);color:#fff;font-weight:600}
+.cvrw-top{display:flex;justify-content:flex-end}
 .cvlive{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);font-size:12px;font-weight:600;color:var(--ink-2)}
 .cvlive i{width:6px;height:6px;border-radius:3px;background:var(--ink-3)}
 .cvlive[aria-pressed=true]{border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.16);color:#fff}
@@ -538,6 +561,17 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 }
 </style>
 
+<div id="splash" role="status">
+ <img src="assets/logo.png" alt="" width="64" height="64">
+ <svg viewBox="0 0 200 68" aria-hidden="true"><path pathLength="1" d="M4 64L44 42L60 51L104 8L132 36L148 26L196 64"/><path class="cab" pathLength="1" d="M14 46L104 2"/></svg>
+ <span class="vh">Karte wird geladen</span>
+</div>
+<script>
+// Wer die Karte schon gespeichert hat, braucht kein Startbild
+{const s=document.getElementById("splash");let seen=null;try{seen=localStorage.getItem("jf-map")}catch(_){}
+if(seen)s.remove();else setTimeout(()=>hideSplash(),2500)}
+function hideSplash(){const s=document.getElementById("splash");if(!s||s.className)return;s.className="out";setTimeout(()=>s.remove(),350)}
+</script>
 <div id="sky" aria-hidden="true">
  <div class="sky-img" id="sky-day"></div>
  <div class="sky-img sky-n" id="sky-night"></div>
@@ -560,6 +594,7 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
  <button type="button" id="chip1" class="chip" aria-haspopup="dialog"></button>
  <div id="chip2" class="chip"></div>
  <div id="chip3" class="chip" hidden></div>
+ <div id="chip4" class="chip" hidden></div>
  <div id="ctrls">
   <div class="zg">
    <button type="button" class="ib" id="zin" aria-label="Hineinzoomen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -606,7 +641,7 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
   <div class="cvh"><button type="button" class="ib" id="cvx" aria-label="Zurück"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button></div>
   <div id="cvs"></div>
   <div id="cvrw" hidden>
-   <div class="cvrw-top"><div class="cvdays" id="cvdays" role="group" aria-label="Tag wählen"></div><button type="button" class="cvlive" id="cvlive" aria-pressed="true"><i aria-hidden="true"></i>Live</button></div>
+   <div class="cvrw-top"><button type="button" class="cvlive" id="cvlive" aria-pressed="true"><i aria-hidden="true"></i>Live</button></div>
    <div class="cvrw-bar">
     <button type="button" class="ib" id="cvprev" aria-label="10 Minuten zurück"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
     <div class="tsl" id="cvtsl">
@@ -643,12 +678,16 @@ const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.s
 const st=s=>WORD[s]?s:"c";
 const mk=s=>`<i class="mk ${st(s)}" aria-hidden="true">${MARK[st(s)]}</i>`;
 const ico=(d,sz=18,sw=2)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SNOW_P='<path d="M12 2v20M2 12h20M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/>';
+const LIFT_P='<path d="M2.5 6.5l19-4M12 4.5V10M5 10h14v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM5 15h14M12 10v5"/>';
+const PISTE_P='<circle cx="16.5" cy="4.5" r="1.8"/><path d="M3 16.5l16 5c1 .3 1.9 0 2.5-.7M13.5 8l-5 2.5 5 3.5-2.5 5M13.5 8l2.5 3.5h3.5"/>';
+const WARN_P='<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/>';
 const X_IC=ico('<path d="M6 6l12 12M18 6L6 18"/>');
 const kindOf=g=>/standseil/i.test(g)?"rail":/sessel/i.test(g)?"chair":/gondel/i.test(g)?"gondola":/luftseil|seilbahn/i.test(g)?"cable":/lift/i.test(g)?"drag":/bahn/i.test(g)?"rail":"";
 const app=$("app"),stage=$("stage"),world=$("world"),ov=$("ov"),labs=$("labs"),base=$("base"),baseN=$("base-n"),sheet=$("sheet"),tip=$("tip");
 const isDesk=()=>innerWidth>=900;
 
-let D=null,cur="mu",manual=false,tab="map",sel=null,sheetMode=null,ITEMS=[];
+let D=null,cur="mu",manual=false,tab="map",sel=null,snSel="",sheetMode=null,ITEMS=[];
 const PANO={},PANO_LOADING={};
 
 function index(){
@@ -662,30 +701,53 @@ const geoOf=it=>choose(PANO[it.a]?.lifts?.[it.key],it.k);
 const areaD=()=>D?.lifts?.areas?.[cur]||{};
 
 // ---------- Reliefkarte laden (Tag- & Nacht-WebP mit transparentem Himmel + JSON)
-const MAP_V="24";
+const MAP_V="24",PANO_V="25";
 const mapImgSrc=(a,n)=>`assets/pano-${a}${n?"-dark":""}.webp?v=${MAP_V}`;
 function bindImg(el,src){
- el.classList.remove("ok");
- el.onload=()=>{el.classList.add("ok")};
- el.onerror=()=>{el.classList.remove("ok")};
+ const done=ok=>{el.classList.toggle("ok",ok);delete el.dataset.wait;if(!ok)el.removeAttribute("src");mapReady()};
+ el.classList.remove("ok");el.dataset.wait="1";
+ el.onload=()=>done(true);
+ el.onerror=()=>done(false);
  el.src=src;
  if(el.complete&&el.naturalWidth)el.classList.add("ok");
 }
-function loadPano(a,bg){
- if(!bg&&a===cur){
-  $("vmap").classList.toggle("loading",!PANO[a]);
-  bindImg(base,mapImgSrc(a,false));
-  bindImg(baseN,mapImgSrc(a,true));
+// Nur das sichtbare Bild laden: tagsüber hell, nachts dunkel, in der Dämmerung beide
+function syncBase(){
+ const n=dayPhase().night;
+ for(const [el,dark,need] of [[base,false,n<1],[baseN,true,n>0]]){
+  const src=mapImgSrc(cur,dark);
+  if(el.getAttribute("src")===src)continue;
+  if(need)bindImg(el,src);
+  else{el.classList.remove("ok");delete el.dataset.wait;el.removeAttribute("src")}
  }
- if(bg){for(const dk of [false,true]){const im=new Image();im.decoding="async";im.src=mapImgSrc(a,dk)}}
- if(PANO[a]||PANO_LOADING[a])return;
- PANO_LOADING[a]=true;
- fetch(`assets/pano-${a}.json?v=${MAP_V}`).then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{
-  PANO_LOADING[a]=false;
-  if(g)PANO[a]=g;
-  if(a===cur){$("vmap").classList.remove("loading");buildMap();const f=fit();setT(f.s,f.tx,f.ty,false);settle()}
-  if(!bg){const idle=window.requestIdleCallback||(fn=>setTimeout(fn,600));idle(()=>Object.keys(AREA).forEach(k=>{if(k!==a)loadPano(k,true)}))}
- });
+}
+let started=false,warmed=false;
+const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:2000}):setTimeout(fn,600);
+function mapReady(){
+ if(PANO_LOADING[cur]||base.dataset.wait||baseN.dataset.wait)return;
+ $("vmap").classList.remove("loading");hideSplash();
+ if(PANO[cur]&&(base.classList.contains("ok")||baseN.classList.contains("ok")))ls("jf-map","1");
+ if(!warmed){warmed=true;idle(warm)}
+}
+// Erst wenn die Karte steht: Webcam-Vorschau, übrige Gebiete, dann das andere Tag-/Nachtbild
+function warm(){
+ if(navigator.connection?.saveData)return;
+ warmCams();
+ const dark=dayPhase().night>.5;
+ for(const k of Object.keys(AREA))if(k!==cur){loadPano(k,true);new Image().src=mapImgSrc(k,dark)}
+ new Image().src=mapImgSrc(cur,!dark);
+}
+function loadPano(a,bg){
+ if(!bg){$("vmap").classList.add("loading");syncBase()}
+ if(!PANO[a]&&!PANO_LOADING[a]){
+  PANO_LOADING[a]=true;
+  fetch(`assets/pano-${a}.json?v=${PANO_V}`).then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{
+   PANO_LOADING[a]=false;
+   if(g)PANO[a]=g;
+   if(a===cur){buildMap();const f=fit();setT(f.s,f.tx,f.ty,false);settle();mapReady()}
+  });
+ }
+ if(!bg)mapReady();
 }
 const dims=()=>{const p=PANO[cur];return p?[p.w,p.h]:[2400,1600]};
 
@@ -779,6 +841,12 @@ function buildMap(){
   LABS.push({kind:"cm",i:cm.i,x:cm.x,y:cm.y,len:0,w:28,h:28,
    html:`<button type="button" class="cmk" data-cm="${cm.i}" aria-label="Webcam ${esc(cm.n)} anzeigen">${CAM_IC}</button>`});
  });
+ // Schneestationen (SLF): Position aus pano-*.json, Messwert aus data.json
+ (p.snow||[]).forEach(q=>{
+  const x=snowOf(q.c);if(!x)return;
+  LABS.push({kind:"sn",i:q.c,x:q.x,y:q.y,len:0,w:28,h:28,
+   html:`<button type="button" class="cmk snk" data-sn="${esc(q.c)}" aria-label="Schneestation ${esc(x.name)}: ${Math.round(x.hs)} cm">${ico(SNOW_P,15,1.8)}</button>`});
+ });
  // Orts- und Gipfelmarken aus den realen Koordinaten in pano-*.json
  (p.places||[]).forEach((pl,j)=>{
   LABS.push({kind:"pl",i:j,x:pl.x,y:pl.y,len:0,w:tw(pl.n,"700 12px system-ui,sans-serif")+12,h:26,
@@ -788,7 +856,7 @@ function buildMap(){
   LABS.push({kind:"pk",i:j,x:pk.x,y:pk.y,len:pk.e||0,w:tw(pk.n,"600 11px system-ui,sans-serif")+12,h:24,
    html:`<div class="gl pk" aria-hidden="true"><b>${esc(pk.n)}</b><span>${esc(pk.e)} m</span></div>`});
  });
- const PRIO={l:0,cm:1,pl:2,pk:3,p:4};
+ const PRIO={sn:0,l:1,cm:2,pl:3,pk:4,p:5};
  LABS.sort((a,b)=>(PRIO[a.kind]!==PRIO[b.kind]?PRIO[a.kind]-PRIO[b.kind]:b.len-a.len));
  labs.innerHTML=LABS.map((L,n)=>`<div class="lb" data-n="${n}" style="left:${L.x.toFixed(1)}px;top:${L.y.toFixed(1)}px">${L.html}</div>`).join("");
  LABS.forEach((L,n)=>{L.el=labs.children[n]});
@@ -841,7 +909,9 @@ function clampT(s,tx,ty){
  const mw=W*s,mh=H*s;
  tx=mw>=vw?Math.min(0,Math.max(vw-mw,tx)):(vw-mw)/2;
  const restY=Math.min(vh-bot-mh,R.t+Math.max(0,R.b-R.t-mh)*.65);
- ty=mh>=vh-bot?Math.min(0,Math.max(vh-bot-mh,ty)):restY;
+ // Offenes Blatt auf dem Handy: Karte darf um die verdeckte Höhe nach oben rücken
+ const S=isDesk()?null:sheetRect(),up=S?Math.max(0,vh-bot-S.t):0;
+ ty=mh>=vh-bot?Math.min(0,Math.max(vh-bot-mh-up,ty)):Math.min(restY,Math.max(restY-up,up?ty:restY));
  return{s,tx,ty};
 }
 function setT(s,tx,ty,anim){
@@ -870,7 +940,7 @@ function placeLabels(){
  const {s,tx,ty}=T,vw=innerWidth,vh=innerHeight,desk=isDesk();
  const topCut=desk?80:134+SAFE.t,botCut=desk?vh-8:vh-96-SAFE.b;
  const boxes=[];
- for(const id of ["chip1","chip2","chip3","ctrls","top","nav"]){const r=$(id).getBoundingClientRect();if(r.width)boxes.push({l:r.left,r:r.right,t:r.top,b:r.bottom})}
+ for(const id of ["chip1","chip2","chip3","chip4","ctrls","top","nav"]){const r=$(id).getBoundingClientRect();if(r.width)boxes.push({l:r.left,r:r.right,t:r.top,b:r.bottom})}
  const sr=sheetRect();if(sr)boxes.push(sr);
  const place=(cx,cy,w,h,pad,force)=>{
   if(!force&&(cx-w/2<4||cx+w/2>vw-4||cy-h/2<topCut||cy+h/2>botCut))return false;
@@ -880,7 +950,7 @@ function placeLabels(){
   boxes.push(b);return true;
  };
  const {l:showL,p:showP}=detail(),vis=new Set();
- const isSelL=L=>sel&&L.kind==="l"&&sel.i===L.i;
+ const isSelL=L=>L.kind==="sn"?snSel===L.i:sel&&L.kind==="l"&&sel.i===L.i;
  for(const L of LABS)if(isSelL(L)&&place(L.x*s+tx,L.y*s+ty,L.w,L.h,3,true))vis.add(L);
  for(const L of LABS){
   if(vis.has(L))continue;
@@ -912,7 +982,7 @@ stage.addEventListener("pointermove",e=>{
 const up=e=>{
  if(!P.delete(e.pointerId))return;g0=P.size?{...gest(),t:{...T}}:null;
  if(!P.size){stage.classList.remove("drag");
-  if(!moved&&e.type==="pointerup"&&stage.contains(e.target)&&!e.target.closest("[data-i],[data-cm]")){const t=Date.now();if(t-lastTap<300){zoomAt(e.clientX,e.clientY,2,true);lastTap=0}else lastTap=t}}
+  if(!moved&&e.type==="pointerup"&&stage.contains(e.target)&&!e.target.closest("[data-i],[data-cm],[data-sn]")){const t=Date.now();if(t-lastTap<300){zoomAt(e.clientX,e.clientY,2,true);lastTap=0}else lastTap=t}}
 };
 addEventListener("pointerup",up);addEventListener("pointercancel",up);
 stage.addEventListener("wheel",e=>{if(!PANO[cur])return;e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)),false)},{passive:false});
@@ -920,6 +990,8 @@ stage.addEventListener("click",e=>{
  if(moved)return;
  const cm=e.target.closest("[data-cm]");
  if(cm){openCam(+cm.dataset.cm);return}
+ const sn=e.target.closest("[data-sn]");
+ if(sn){pickSnow(sn.dataset.sn);return}
  const l=e.target.closest("[data-i]");
  if(l)pick(+l.dataset.i,false);else if(sheet.classList.contains("open"))closeSheet();
 });
@@ -947,34 +1019,62 @@ function pick(i,zoom){
  openSheet("detail",zoom?(geoOf(it)?.p.flat()||null):null);
  tip.textContent=`${it.n}, ${WORD[it.s]}`;
 }
+const snowOf=c=>[...(D?.slf?.snow||[]),...(D?.slf?.manual||[])].find(x=>x.code===c&&x.hs!=null);
+function pickSnow(c){
+ if(snSel===c){closeSheet();return}
+ const x=snowOf(c);if(!x)return;
+ sel=null;snSel=c;applySel();openSheet("snow");
+ tip.textContent=`Schneestation ${x.name}, ${Math.round(x.hs)} cm`;
+}
 // Endlage des Blatts wird synchron gemessen (offset* ignoriert die Slide-Animation), daher kein Wettlauf mit focusPts
 function openSheet(mode,focus){
+ if(mode!=="snow")snSel="";
  sheetMode=mode;renderSheet();sheet.classList.add("open");
  if(!isDesk()){const c=$("ctrls"),h=sheet.offsetHeight;c.style.bottom=(h+12)+"px";c.classList.toggle("gone",h+12+150>innerHeight-180)}
  if(focus&&focus.length)focusPts(focus);else if(!revealSel())placeLabels();
 }
 // Ausgewähltes Objekt nicht unter dem Blatt verstecken
 function revealSel(){
- if(!sel||sheetMode!=="detail")return false;
- const L=LABS.find(L=>L.kind==="l"&&L.i===sel.i);
+ const L=sheetMode==="snow"?LABS.find(L=>L.kind==="sn"&&L.i===snSel):sel&&sheetMode==="detail"?LABS.find(L=>L.kind==="l"&&L.i===sel.i):null;
  if(!L)return false;
  const r=sheetRect(),x=L.x*T.s+T.tx,y=L.y*T.s+T.ty;if(!r)return false;
  let dx=0,dy=0;
  if(isDesk()){if(x>r.l-120)dx=r.l-120-x}else{if(y>r.t-56)dy=r.t-56-y;else if(y<190)dy=190-y}
  if(!dx&&!dy)return false;
- setT(T.s,T.tx+dx,T.ty+dy,true);return true;
+ // Desktop: am Kartenrand so weit hineinzoomen, bis das Ziel neben dem Panel Platz hat
+ let s=T.s,t=clampT(s,T.tx+dx,T.ty+dy);
+ if(isDesk())while(L.x*t.s+t.tx>r.l-60&&s<S0*3){s*=1.12;t=clampT(s,r.l-120-L.x*s,y-L.y*s)}
+ setT(t.s,t.tx,t.ty,true);return true;
 }
 function closeSheet(){
- sel=null;sheetMode=null;applySel();sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
+ sel=null;snSel="";sheetMode=null;applySel();sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
+ if(PANO[cur])setT(T.s,T.tx,T.ty,true);
  placeLabels();
 }
-const stampTime=()=>D?.lifts?.stamp?String(D.lifts.stamp).replace(/^\d+\.\d+\.\d{4}\s*/,""):"–";
+// Uhrzeit; an anderen Tagen mit Datum davor
+const timeTxt=ms=>{const t=new Date(ms),o={timeZone:"Europe/Zurich"},hm=t.toLocaleTimeString("de-CH",{...o,hour:"2-digit",minute:"2-digit"});return zh(ms)[0]===zh(Date.now())[0]?hm:`${t.toLocaleDateString("de-CH",{...o,day:"2-digit",month:"2-digit"})} ${hm}`};
+const stampTime=()=>{const m=String(D?.lifts?.stamp||"").match(/^(\d{2})\.(\d{2})\.(\d{4})\s+(.+)$/);return m?(`${m[3]}-${m[2]}-${m[1]}`===zh(Date.now())[0]?m[4]:`${m[1]}.${m[2]}. ${m[4]}`):D?.lifts?.stamp||"–"};
+// Alter der übrigen Quellen: Prognosen werden bis ~3 h wiederverwendet, Radar kommt alle 10 min, Lawinenstufe stündlich geprüft
+const runMs=()=>{const x=D?.weather?.run;return x?Date.UTC(+x.slice(0,4),x.slice(4,6)-1,+x.slice(6,8),+x.slice(8,10)):0};
+const radMs=()=>1000*((D?.radar?.frames||[]).filter(f=>!f.fc).pop()?.t||0);
+const avMs=()=>Date.parse(D?.aval?.ts)||0;
+const old=(ms,h)=>!!ms&&Date.now()-ms>h*36e5;
+const staleTxt=all=>[old(runMs(),4)&&`Wetter ${timeTxt(runMs())}`,all&&old(radMs(),1.5)&&`Radar ${timeTxt(radMs())}`,old(avMs(),3)&&`Lawinen ${timeTxt(avMs())}`].filter(Boolean).join(" · ");
 const srcName=()=>cur==="ad"?"adelboden-lenk.ch":"jungfrau.ch";
 const sheetHead=(kick,title)=>`<div class="handle" aria-hidden="true"></div><div class="sh-h"><div class="sh-t"><span class="kick">${kick}</span><h2 id="shT">${title}</h2></div><button type="button" class="ib" data-x aria-label="Schliessen">${X_IC}</button></div>`;
-const footTxt=()=>`Stand heute, ${esc(stampTime())} · Live-Daten ${esc(srcName())}`;
+const footTxt=()=>`Lifte: Stand ${esc(stampTime())} · ${esc(srcName())}`;
 function renderSheet(){
  const a=areaD();
- if(sheetMode==="detail"&&sel&&ITEMS[sel.i]){
+ const x=sheetMode==="snow"&&snowOf(snSel);
+ if(x){
+  const sp=sparkSvg(x.series,132,40),ch=x.d24;
+  sheet.innerHTML=sheetHead(`Schneestation · ${esc(x.elev)} m`,esc(x.name))+
+   `<div class="snb"><div><span>Schneehöhe</span><b>${Math.round(x.hs)}<small> cm</small></b></div>${sp?`<div>${sp}<span>Letzte 24 h</span></div>`:""}</div>`+
+   `<div class="tiles"><div><span>Neuschnee 24 h</span><b>${x.hn!=null?`${Math.round(x.hn)} cm`:"–"}</b></div>`+
+   (ch!==undefined?`<div><span>Veränderung 24 h</span><b>${ch!=null?`${ch>0?"+":""}${esc(ch)} cm`:"–"}</b></div>`:"")+
+   (x.ta!=null?`<div class="w2"><span>Lufttemperatur</span><b>${deg(x.ta)}</b></div>`:"")+`</div>`+
+   `<p class="foot">Messung: ${esc(timeTxt(Date.parse(x.time)))} · SLF (CC BY 4.0)</p>`;
+ }else if(sheetMode==="detail"&&sel&&ITEMS[sel.i]){
   const it=ITEMS[sel.i],lo=a.lifts,hStr=it.fr&&it.to?`${it.fr}–${it.to}`:it.to?`bis ${it.to}`:"";
   sheet.innerHTML=sheetHead(esc(it.g),esc(it.n))+
    `<div class="pills"><span class="pill st">${mk(it.s)}${WORD[it.s]}</span>${hStr&&it.s==="o"?`<span class="pill num">${esc(hStr)}</span>`:""}</div>`+
@@ -987,7 +1087,7 @@ function renderSheet(){
   const lo=a.lifts||[its.filter(([it])=>it.s==="o").length,its.length],pl=a.sections?.Pisten||[];
   const secs=Object.entries(a.sections||{}),rh=resortHours(cur),qual=a.quality&&!/keine/i.test(a.quality)?a.quality:"",sn=seasonTxt(a.season);
   sheet.innerHTML=sheetHead(esc(AREA[cur])+(rh?` · ${esc(rh.txt)}`:"")+(sn?` · ${esc(sn.plain)}`:""),"Anlagen")+
-   `<div class="sum"><div><b>${esc(lo[0])}<small>/${esc(lo[1])}</small></b><span>Anlagen offen${rh?` · ${esc(rh.txt)}`:""}</span></div><div><b>${a.km?`${esc(a.km[0])}<small>/${esc(a.km[1])} km</small>`:pl.length?`${pl.filter(x=>x.s==="o").length}<small>/${pl.length}</small>`:"–"}</b><span>${a.km?"Pisten-km offen":"Pisten offen"}</span></div>`+
+   `<div class="sum"><div><b class="ic">${ico(LIFT_P,24,1.75)}<span class="vh">Anlagen offen:</span><span>${esc(lo[0])}<small>/${esc(lo[1])}</small></span></b></div><div><b class="ic">${ico(PISTE_P,24,1.75)}<span class="vh">Pisten offen:</span><span>${a.km?`${esc(a.km[0])}<small>/${esc(a.km[1])} km</small>`:pl.length?`${pl.filter(x=>x.s==="o").length}<small>/${pl.length}</small>`:"–"}</span></b></div>`+
    `<div><b>${esc(a.snow??"–")}<small> cm</small></b><span>Schnee Berg${a.newsnow?` · +${esc(a.newsnow)} cm neu`:""}${qual?` · ${esc(qual)}`:""}</span></div><div><b>${avBadge(a.aval)}</b><span>${a.aval?`Stufe ${esc(a.aval)}/5 · SLF`:`Lawinengefahr`}</span></div></div>`+
    (a.info?`<p class="note">${esc(a.info)}</p>`:"")+
    groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>{
@@ -1042,13 +1142,16 @@ function chips(){
  const fail=cur==="ad"?D?.lifts?.ad_ok===false:D?.lifts?.ok===false,ago=D?Math.round((Date.now()-new Date(D.fetched))/6e4):null;
  const rh=resortHours(cur);
  const hrPart=rh?`<span><b>${esc(rh.soon?`noch ${rh.left} min`:rh.txt)}</b></span>`:"";
- const stTxt=!D?"lädt …":fail?`<span class="warn">Abruf fehlgeschlagen</span>`:ago>45?`<span class="warn">Stand ${esc(stampTime())}</span>`:`Stand <b>${esc(stampTime())}</b>`;
+ const stTxt=!D?"lädt …":fail?`<span class="warn">Abruf fehlgeschlagen</span>`:ago>45?`<span class="warn">Lifte: Stand ${esc(stampTime())}</span>`:`Lifte: Stand <b>${esc(stampTime())}</b>`;
  const parts=[hrPart,a.aval?`<span>Lawinen <b>${esc(a.aval)}</b></span>`:"",(!rh||fail||ago>45)?`<span>${stTxt}</span>`:""].filter(Boolean);
  $("chip2").innerHTML=`${ico('<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>',13)}${parts.join('<span class="sep"></span>')}`;
  const sn=seasonTxt(a.season),c3=$("chip3");
  if(sn){c3.hidden=false;c3.innerHTML=`${ico('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',13)}<span>${sn.html}</span>`}
  else{c3.hidden=true;c3.innerHTML=""}
- $("stamp").innerHTML=D?(fail?"Abruf fehlgeschlagen":`Stand ${esc(stampTime())}`):"lädt …";
+ const run=runMs(),stale=staleTxt(false),c4=$("chip4");
+ c4.hidden=!stale;c4.innerHTML=stale?`${ico(WARN_P,13)}<span>Veraltet: ${esc(stale)}</span>`:"";
+ $("stamp").textContent=run?`Wetter: Stand ${timeTxt(run)}`:D?"Keine Wetterdaten":"lädt …";
+ $("stamp").classList.toggle("warn",old(run,4));
  $("rname").textContent=AREA[cur];
  const w=wxNow();
  $("wxb").innerHTML=`${w?wxSvg(w.kind,26):wxSvg("cloud",26)}<span class="wt"><b>${w?`${r0(w.t)}°`:"–"}</b><span>${a.snow!=null?`${esc(a.snow)} cm Schnee`:"Schnee –"}</span></span>`;
@@ -1066,7 +1169,7 @@ function switchArea(a){
  setTimeout(()=>{setArea(a);world.classList.remove("fade")},180);
 }
 function setArea(a){
- cur=a;sel=null;sheetMode=null;wxSt=0;stopRadar();sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
+ started=true;cur=a;sel=null;snSel="";sheetMode=null;wxSt=0;stopRadar();sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
  camKey="";loadPano(a);buildMap();
  const f=fit();setT(f.s,f.tx,f.ty,false);settle();
  renderAll();
@@ -1415,6 +1518,7 @@ function applyAtmo(overrideKind){
  app.style.setProperty("--night-sky",overcast?"0.68":"1");
  app.style.setProperty("--dusk-k",overcast?"0.35":"1");
  app.dataset.night=night>0.55?"1":"0";
+ if(started)syncBase();
  const [bg,,tex,scrim]=skyOf(k);
  app.style.setProperty("--sky",bg);
  app.style.setProperty("--scrim-sky",scrim);
@@ -1495,12 +1599,12 @@ function windDial(speed,dirDeg){
   `<text x="78" y="96" fill="rgba(255,255,255,.78)" font-size="11.5" font-weight="600" text-anchor="middle" dominant-baseline="central">km/h</text>`+
   `</svg>`;
 }
-function sparkSvg(series){
+function sparkSvg(series,w=44,h=18){
  const pts=(series||[]).filter(v=>v!=null);
  if(pts.length<4)return"";
  const lo=Math.min(...pts),hi=Math.max(...pts),span=Math.max(4,hi-lo);
- const d=pts.map((v,j)=>{const x=(j/(pts.length-1)*42+1).toFixed(1),y=(16-(v-lo)/span*13).toFixed(1);return(j?"L":"M")+x+" "+y}).join("");
- return `<svg width="44" height="18" viewBox="0 0 44 18" fill="none" aria-hidden="true"><path d="${d}" stroke="rgba(255,255,255,.8)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+ const d=pts.map((v,j)=>{const x=(j/(pts.length-1)*(w-2)+1).toFixed(1),y=(h-2-(v-lo)/span*(h-5)).toFixed(1);return(j?"L":"M")+x+" "+y}).join("");
+ return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" aria-hidden="true"><path d="${d}" stroke="rgba(255,255,255,.8)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 function hourlyHtml(C,top){
  const {i,n,at}=C,lim=Math.min(24,n-i);
@@ -1542,7 +1646,7 @@ function setRadarFrame(idx){
  if(tsl)tsl.style.setProperty("--pct",pct.toFixed(4));
  if(bub){bub.textContent=tmTxt;bub.classList.toggle("fc",!!f.fc)}
  if(fill)fill.classList.toggle("fc",!!f.fc);
- if(bdg){bdg.classList.toggle("fc",!!f.fc);bdg.innerHTML=`<i></i>${f.fc?"Prognose":"Live"} · ${tmTxt}`}
+ if(bdg){bdg.classList.toggle("fc",!!f.fc);bdg.innerHTML=`<i></i>${f.fc?"Prognose":old(radMs(),1.5)?"Stand":"Live"} · ${tmTxt}`}
  if(rng)rng.value=String(rad.idx);
  if(lv)lv.innerHTML=radLiveText(f);
 }
@@ -1628,7 +1732,7 @@ function radarHtml(){
  const tickPts=[];
  const addTk=(idx,lab,cls="")=>{const p=idx/maxIdx;tickPts.push(`<span class="${cls}" style="left:calc(9px + ${p.toFixed(4)} * (100% - 18px))">${lab}</span>`)};
  if(nowIdx>3)addTk(0,fmtRadHour(frames[0].t));
- addTk(nowIdx,"Jetzt","now");
+ addTk(nowIdx,old(radMs(),1.5)?fmtRadTime(frames[nowIdx].t):"Jetzt","now");
  if(hasFc){
   for(let j=nowIdx+1;j<frames.length;j++){
    const off=j-nowIdx,show=(off%3===0)||(j===frames.length-1&&off%3!==1);
@@ -1642,7 +1746,7 @@ function radarHtml(){
   return`<div class="rad-lb" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;z-index:${act?4:3}"><div class="rad-pin${act?"":" other"}${RAD_POS[k]||""}"><i></i><span>${esc(act?AREA[k]:RAD_SHORT[k])}</span></div></div>`;
  }).join("");
  return `<section class="wc">`+
-  `<div class="wch"><h2>${ico('<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5M12 7a5 5 0 1 0 5 5"/>',14)}Niederschlagsradar · 1 km</h2><span id="rad-badge" class="rad-badge"><i></i>Live · ${fmtRadTime(f.t)}</span></div>`+
+  `<div class="wch"><h2>${ico('<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5M12 7a5 5 0 1 0 5 5"/>',14)}Niederschlagsradar · 1 km</h2><span id="rad-badge" class="rad-badge"><i></i>${old(radMs(),1.5)?"Stand":"Live"} · ${fmtRadTime(f.t)}</span></div>`+
   `<div class="rad-stage" id="rad-stage" aria-label="Interaktives Niederschlagsradar der Schweiz. Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen.">`+
    `<div class="rad-world" id="rad-world"><img class="rad-base" alt="" src="assets/radar-ch.webp?v=1" draggable="false"><img class="rad-ov" id="rad-ov" alt=""${f.img?` src="${f.img}"`:" hidden"} draggable="false">${cities}${pins}</div>`+
    `<div class="rad-bar" role="group" aria-label="Radar-Ausschnitt"><button type="button" data-radv="ch" aria-pressed="true">Schweiz</button><button type="button" data-radv="area" aria-pressed="false">Gebiet</button></div>`+
@@ -1701,18 +1805,19 @@ function weather(){
  const flNote=flDiff<=-3?`Wind lässt es ${Math.abs(flDiff)}° kälter wirken.`:flDiff<=-1?"Leichter Windchill spürbar.":"Ähnlich wie die Lufttemperatur.";
  const prNote=nextWet?`Nächster Niederschlag: ${nextWet.r<10?nextWet.r.toFixed(1):Math.round(nextWet.r)} mm am ${wxDayName(nextWet.d,today,tom)}.`:curP>=20?`Aktuell ${curP}% Regen-/Schneerisiko.`:"Vorerst trocken gemeldet.";
  const slfWindRow=slfW&&slfW.vw!=null?`<div class="wrow"><span>Live ${esc(slfW.name)}</span><b>${Math.round(slfW.vw*3.6)} km/h${slfW.vmax!=null?` · B ${Math.round(slfW.vmax*3.6)}`:""}</b></div>`:"";
- const snowCard=snowSt.length?`<section class="wc" style="padding-bottom:6px"><div class="wch"><h2>${ico('<path d="M12 2v20M2 12h20M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/>',14)}Schneestationen (SLF)</h2></div>${snowSt.map(s=>{
+ const snowCard=snowSt.length?`<section class="wc" style="padding-bottom:6px"><div class="wch"><h2>${ico(SNOW_P,14)}Schneestationen (SLF)</h2></div>${snowSt.map(s=>{
   const pct=s.hs>0?Math.max(4,Math.min(100,Math.round(s.hs/maxHs*100))):0;
   const sub=s.hn>=1?`+${Math.round(s.hn)} cm neu`:s.d24?`${s.d24>0?"+":""}${s.d24} cm / 24h`:"";
   return`<div class="snr"><div><div class="snm">${esc(s.name)}<span>${esc(s.elev)} m${s.ta!=null?` · ${deg(s.ta)}`:""}</span></div><div class="sbar"><i style="width:${pct}%"></i></div></div><div>${sparkSvg(s.series)}</div><div class="sv"><b>${Math.round(s.hs)} cm</b>${sub?`<span class="${s.d24<0&&!(s.hn>=1)?"neg":""}">${esc(sub)}</span>`:""}</div></div>`;
  }).join("")}</section>`:"";
+ const stale=staleTxt(true);
  const heroTitle=S.length>1
   ?`<div class="hp-wrap" id="wx-pwrap"><button type="button" class="hp-btn" id="wx-pick" aria-haspopup="menu" aria-expanded="false" aria-controls="wx-menu"><h1>${esc(top.name)} · ${esc(top.elev)} m ü. M.</h1>${ico('<path d="M6 9l6 6 6-6"/>',15,2.1)}</button>`+
    `<div class="hp-menu" id="wx-menu" role="menu" aria-label="Höhenlage wählen" hidden>${S.map((x,idx)=>`<button type="button" role="menuitemradio" aria-checked="${idx===wxSt}" data-wxst="${idx}"><span class="hpt"><b>${esc(x.name)}</b><span>${esc(x.elev)} m ü. M.</span></span><span class="hpr">${deg(x.t?.[i])}${ico('<path d="M5 12l5 5L20 7"/>',15,2.2)}</span></button>`).join("")}</div></div>`
   :`<h1>${esc(top.name)} · ${esc(top.elev)} m ü. M.</h1>`;
  out.innerHTML=`<div class="hero">${heroTitle}<span class="tb">${deg(curT)}</span><span class="cd">${esc(cap(symTxt(cCode)))}</span>`+
   `<span class="hl">${D0?`H: ${deg(D0.mx)}  ·  T: ${deg(D0.mn)}`:""}${flDiff<=-1?`  ·  Gefühlt ${deg(fl)}`:""}</span>`+
-  `${fresh?`<span class="fr num">${ico('<path d="M12 2v20M2 12h20M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/>',14)}+${esc(fresh)} cm Neuschnee</span>`:""}</div>`+
+  `${fresh?`<span class="fr num">${ico(SNOW_P,14)}+${esc(fresh)} cm Neuschnee</span>`:""}${stale?`<p class="stale">${ico(WARN_P,14)}<span>Veraltet: ${esc(stale)}</span></p>`:""}</div>`+
   `<section class="wc" style="padding:12px 12px 14px"><div class="wch" style="padding:0 4px"><h2>${ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',14)}Stündlich (24 h)</h2>`+
   `<div class="wseg" role="group" aria-label="Stündliche Ansicht"><button type="button" data-wxm="ov" aria-pressed="${wxMode==="ov"}">Übersicht</button><button type="button" data-wxm="wd" aria-pressed="${wxMode==="wd"}">Wind</button><button type="button" data-wxm="pr" aria-pressed="${wxMode==="pr"}">Regen</button></div></div>`+
   `<div class="hrs" id="wx-hrs">${hourlyHtml(C,top)}</div></section>`+
@@ -1739,7 +1844,7 @@ function weather(){
    `</div>`+
    `<div class="wcol">`+
     `<div class="wgrid w2">`+
-     `<section class="wc"><div class="wch"><h2>${ico('<path d="M12 2v20M2 12h20M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/>',14)}Schneehöhe</h2></div><div><div class="val">${a.snow!=null?`${esc(a.snow)} cm`:"–"}</div><div class="subv">${fresh?`+${esc(fresh)} cm neu`:"Berg"}${qual?` · ${esc(qual)}`:""}</div></div><p class="desc">${snowSt.length?`${esc(snowSt[snowSt.length-1].name)} (${esc(snowSt[snowSt.length-1].elev)} m): ${Math.round(snowSt[snowSt.length-1].hs)} cm.`:"Aktuelle Schneehöhe am Berg."}</p></section>`+
+     `<section class="wc"><div class="wch"><h2>${ico(SNOW_P,14)}Schneehöhe</h2></div><div><div class="val">${a.snow!=null?`${esc(a.snow)} cm`:"–"}</div><div class="subv">${fresh?`+${esc(fresh)} cm neu`:"Berg"}${qual?` · ${esc(qual)}`:""}</div></div><p class="desc">${snowSt.length?`${esc(snowSt[snowSt.length-1].name)} (${esc(snowSt[snowSt.length-1].elev)} m): ${Math.round(snowSt[snowSt.length-1].hs)} cm.`:"Aktuelle Schneehöhe am Berg."}</p></section>`+
      `<section class="wc"><div class="wch"><h2>${ico('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/>',14)}Lawinengefahr</h2></div><div><div class="wsnow">${a.aval?avBadge(a.aval):'<span class="val">–</span>'}</div><div class="subv">${a.aval?`Stufe ${esc(a.aval)} von 5`:"SLF-Bulletin"}</div></div><p class="desc">${a.aval?`${esc(AVD[a.aval]||"")} in ${esc(AREA[cur])}.`:"Keine aktuelle Warnstufe."}</p></section>`+
     `</div>`+
     `<section class="wc" style="padding-bottom:6px"><div class="wch"><h2>${ico('<path d="M3 20l6-11 4 6 3-4 5 9H3z"/>',14)}Höhenlagen</h2><span style="font-size:11.5px;color:rgba(255,255,255,.72)">Tippen zum Wechseln</span></div>${S.map((x,idx)=>{
@@ -1793,45 +1898,52 @@ const fmtCamTime=lm=>{
 };
 const PIN=ico('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z M12 7a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z"/>',12);
 let camKey="",camTimes={};
+const camSeen={},camArch={},camT=()=>Math.floor(Date.now()/6e5);
+// Aufnahmezeit und Archivadresse einer Kamera holen (pro 10 Minuten nur einmal, ausser force)
+function camMeta(id,t,force){
+ if(camSeen[id]===t&&!force)return;camSeen[id]=t;
+ fetch(camSrc(id,t,false),{method:"HEAD"}).then(r=>{
+  if(!r.ok)throw new Error(r.status);
+  const ts=fmtCamTime(r.headers.get("last-modified")),a=parseArch(r.url);
+  if(ts){camTimes[id]=ts;const el=document.querySelector(`[data-ct="${id}"]`);if(el)el.textContent=ts}
+  if(a){const o=camArch[id];if(o?.date===a.date){a.ok=o.ok;a.miss=o.miss}camArch[id]=a}
+  if(!cv.on||cv.id!==id)return;
+  if(a&&(!cv.arch||(force&&cv.live&&(a.date!==cv.arch.date||a.min!==cv.arch.min))))cvInitArch(a);else cvUpdateMeta();
+ }).catch(()=>{delete camSeen[id]});
+}
+function warmCams(){
+ const t=camT();
+ (CAMS[cur]||[]).slice(0,2).forEach(([,,id])=>{new Image().src=camSrc(id,t,false);camMeta(id,t)});
+}
 function cams(){
- const L=CAMS[cur]||[],t=Math.floor(Date.now()/6e5),k=cur+t;
+ const L=CAMS[cur]||[],t=camT(),k=cur+t;
  $("ccount").textContent=`${L.length} Kameras · ${AREA[cur]}`;
  if(tab!=="cams"||k===camKey)return;camKey=k;
  $("clist").innerHTML=L.map(([n,sub,id],idx)=>{const pano=id[0]==="r";
-  return `<button type="button" class="cc" data-cam="${idx}" aria-label="Webcam ${esc(n)} gross anzeigen"><div class="cimg"><img alt="" loading="lazy" decoding="async" src="${camSrc(id,t,false)}" onerror="this.closest('.cc').classList.add('err')"><div class="off">Bild gerade nicht verfügbar</div><span class="tag${pano?" p":""}">${pano?"360°":"Bild"}</span><span class="plc">${PIN}${esc(sub)}</span></div>`+
+  return `<button type="button" class="cc" data-cam="${idx}" aria-label="Webcam ${esc(n)} gross anzeigen"><div class="cimg"><img alt="" loading="lazy" decoding="async" src="${camSrc(id,t,false)}" onload="this.closest('.cc').classList.add('ok')" onerror="this.closest('.cc').classList.add('err')"><div class="off">Bild gerade nicht verfügbar</div><span class="tag${pano?" p":""}">${pano?"360°":"Bild"}</span><span class="plc">${PIN}${esc(sub)}</span></div>`+
   `<div class="cm"><span class="a"><b>${esc(n)}</b><span>${pano?"Rundumsicht, drehbar":"Standbild"}</span></span><span class="ct" data-ct="${esc(id)}">${esc(camTimes[id]||"")}</span></div></button>`}).join("");
- L.forEach(([,,id])=>{
-  fetch(camSrc(id,t,false),{method:"HEAD"}).then(r=>{const ts=fmtCamTime(r.headers.get("last-modified"));if(!ts)return;camTimes[id]=ts;const el=document.querySelector(`[data-ct="${id}"]`);if(el)el.textContent=ts}).catch(()=>{});
- });
+ L.forEach(([,,id])=>camMeta(id,t));
 }
 $("clist").addEventListener("click",e=>{const b=e.target.closest("[data-cam]");if(b)openCam(+b.dataset.cam)});
 
 // ---------- Webcam-Grossansicht mit drehbarem 360°-Bild & Archiv-Rückspulfunktion (Roundshot)
-const camv=$("camv"),cvs=$("cvs"),cvrw=$("cvrw"),cvdays=$("cvdays"),cvrng=$("cvrng"),cvtsl=$("cvtsl"),cvbub=$("cvbub"),cvtks=$("cvtks"),cvlive=$("cvlive"),cvprev=$("cvprev"),cvnext=$("cvnext"),cvmsg=$("cvmsg");
-let cv={on:false,pano:false,x:0,y:0,z:1,pts:new Map(),g0:null,id:"",arch:null,day:0,min:0,live:true,req:0,deb:0,tkMax:-1};
-const camArch={};
+const camv=$("camv"),cvs=$("cvs"),cvrw=$("cvrw"),cvrng=$("cvrng"),cvtsl=$("cvtsl"),cvbub=$("cvbub"),cvtks=$("cvtks"),cvlive=$("cvlive"),cvprev=$("cvprev"),cvnext=$("cvnext"),cvmsg=$("cvmsg");
+let cv={on:false,pano:false,x:0,y:0,z:1,pts:new Map(),g0:null,id:"",arch:null,min:0,live:true,req:0,deb:0,busy:0,seq:0,shown:0,good:0,sharp:false,tkMax:-1};
 const pad2=n=>String(n).padStart(2,"0");
 const fmtHM=m=>`${pad2(Math.floor(m/60))}:${pad2(m%60)}`;
-const shiftDate=(ymd,off)=>{const [y,m,d]=ymd.split("-").map(Number),dt=new Date(Date.UTC(y,m-1,d+off));return`${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth()+1)}-${pad2(dt.getUTCDate())}`};
-const dayLabel=(ymd,today)=>{
- if(ymd===today)return"Heute";
- if(ymd===shiftDate(today,-1))return"Gestern";
- const [y,m,d]=ymd.split("-").map(Number);
- return new Date(Date.UTC(y,m-1,d,12)).toLocaleDateString("de-CH",{weekday:"short",day:"numeric",month:"numeric",timeZone:"UTC"}).replace(/,?\s+/," ");
-};
-function archUrl(a,dayOff,min){
- const ds=shiftDate(a.date,-dayOff),hh=pad2(Math.floor(min/60)),mm=pad2(min%60);
- return`${a.base}/${ds}/${hh}-${mm}-${a.sec}/${ds}-${hh}-${mm}-${a.sec}${a.suf}`;
+// Grössen: thumbnail ~20 KB, optional ~100 KB, default ~350 KB
+function archUrl(a,min,size){
+ const ds=a.date,hh=pad2(Math.floor(min/60)),mm=pad2(min%60);
+ return`${a.base}/${ds}/${hh}-${mm}-${a.sec}/${ds}-${hh}-${mm}-${a.sec}_${size}${a.suf}`;
 }
 function parseArch(url){
- const m=String(url||"").match(/^(.+)\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})-(\d{2})\/\2-\3-\4-\5(_default\.jpg.*)$/);
- return m?{base:m[1],date:m[2],min:+m[3]*60+ +m[4],sec:m[5],suf:m[6]}:null;
+ const m=String(url||"").match(/^(.+)\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d{2})-(\d{2})\/\2-\3-\4-\5_(?:default|optional)(\.jpg.*)$/);
+ return m?{base:m[1],date:m[2],min:+m[3]*60+ +m[4],sec:m[5],suf:m[6],ok:new Set(),miss:new Set()}:null;
 }
 function cvUpdateMeta(){
  const a=cv.arch,today=zh(Date.now())[0];
  if(a&&!cv.live){
-  const ds=shiftDate(a.date,-cv.day);
-  $("cvt").textContent=`Archiv · ${dayLabel(ds,today)}, ${fmtHM(cv.min)} · Ziehen zum Drehen`;
+  $("cvt").textContent=`Archiv · ${a.date===today?"Heute":`${a.date.slice(8)}.${a.date.slice(5,7)}.`}, ${fmtHM(cv.min)} · Ziehen zum Drehen`;
  }else{
   $("cvt").textContent=[camTimes[cv.id]?`Aktualisiert ${camTimes[cv.id]}`:"",cv.pano?"Ziehen zum Drehen":""].filter(Boolean).join(" · ");
  }
@@ -1849,42 +1961,109 @@ function cvTicks(maxM){
 }
 function cvSyncBar(){
  const a=cv.arch;if(!a)return;
- const maxM=cv.day===0?a.min:1430,val=Math.min(cv.min,maxM),pct=maxM>0?val/maxM:0;
+ const maxM=a.min,val=Math.min(cv.min,maxM),pct=maxM>0?val/maxM:0;
  cvrng.min="0";cvrng.max=String(maxM);cvrng.value=String(val);
  cvtsl.style.setProperty("--pct",pct.toFixed(4));
  cvbub.textContent=fmtHM(cv.min);
  cvTicks(maxM);
  cvlive.setAttribute("aria-pressed",cv.live?"true":"false");
- cvprev.disabled=cv.day>=3&&cv.min<=0;
- cvnext.disabled=cv.day===0&&cv.min>=a.min;
- cvdays.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.d===cv.day?"true":"false"));
+ cvprev.disabled=cv.min<=0;
+ cvnext.disabled=cv.min>=a.min;
  cvUpdateMeta();
 }
-function cvLoadFrame(url,missTxt){
- const req=++cv.req;
+// Nächstes vorhandenes Bild suchen: fehlende beantwortet der Anbieter erst nach ~9 s, vorhandene sofort.
+// Darum Nachbarzeiten in Wellen parallel anfragen und die nächstgelegene Antwort nehmen. dir: -1/1 = nur diese Richtung
+function cvSeek(a,min,dir,live){
+ const all=[];
+ if(dir)for(let m=min;m>=0&&m<=a.min;m+=10*dir)all.push(m);
+ else for(let d=0;d<=a.min;d+=10){if(min-d>=0)all.push(min-d);if(d&&min+d<=a.min)all.push(min+d)}
+ const L=all.filter(m=>!a.miss.has(m)),ac=new AbortController();
+ return new Promise(res=>{
+  let n=0,best=-1,done=false,grace=0,tm=0;
+  const finish=()=>{
+   if(done)return;done=true;clearTimeout(tm);clearTimeout(grace);ac.abort();
+   for(let i=0;i<best;i++)a.miss.add(L[i]);
+   res(best<0?null:L[best]);
+  };
+  const hit=i=>{
+   if(done)return;a.ok.add(L[i]);
+   if(best<0||i<best)best=i;
+   if(best===0)finish();else if(!grace){clearTimeout(tm);grace=setTimeout(finish,300)}
+  };
+  const wave=size=>{
+   if(!live()||!L.length)return finish();
+   for(const to=Math.min(L.length,n+size);n<to&&!done;n++){
+    const i=n;
+    if(a.ok.has(L[i]))hit(i);
+    else fetch(archUrl(a,L[i],"thumbnail"),{method:"HEAD",signal:ac.signal}).then(r=>{if(r.ok)hit(i);else if(r.status===404)a.miss.add(L[i])}).catch(()=>{});
+   }
+   if(!done&&!grace)tm=setTimeout(()=>n<L.length?wave(size*2):finish(),n<L.length?500:2000);
+  };
+  wave(4);
+ });
+}
+// Scharfes Bild zur gewählten Zeit (fehlt es, zum nächsten springen); danach Nachbarbilder für ‹ und › bereitlegen
+function cvLoadFrame(dir=0){
+ const a=cv.arch,min=cv.min,req=++cv.req,live=()=>cv.on&&req===cv.req;
+ clearTimeout(cv.deb);
  cvs.classList.add("loading");cvmsg.textContent="";
- const im=new Image();
- im.onload=()=>{if(!cv.on||req!==cv.req)return;cvs.style.backgroundImage=`url("${url}")`;cvs.classList.remove("loading");cvmsg.textContent="";cvApply()};
- im.onerror=()=>{if(!cv.on||req!==cv.req)return;cvs.classList.remove("loading");cvmsg.textContent=missTxt||"Kein Bild zu dieser Uhrzeit verfügbar"};
+ const full=m=>{
+  const url=archUrl(a,m,"default"),im=new Image();
+  im.onload=()=>{
+   if(!live()||cv.min!==m)return;
+   clearTimeout(cv.deb);a.ok.add(m);cv.good=m;
+   cv.sharp=true;cvs.style.backgroundImage=`url("${url}")`;cvs.classList.remove("loading");cvApply();
+   for(const k of [m-10,m+10])if(k>=0&&k<=a.min&&!a.miss.has(k))new Image().src=archUrl(a,k,"thumbnail");
+  };
+  im.onerror=()=>{if(!live()||cv.min!==m)return;if(sought||a.ok.has(m))fail(m);else seek()};
+  im.src=url;
+ };
+ const fail=m=>{cvs.classList.remove("loading");cvmsg.textContent=`Kein Bild um ${fmtHM(m)} verfügbar`};
+ let sought=false;
+ const seek=async()=>{
+  if(sought||!live()||a.ok.has(min))return;
+  sought=true;clearTimeout(cv.deb);
+  let m=await cvSeek(a,min,dir,live);
+  if(!live()||m===min)return;
+  cvs.classList.add("loading");cvmsg.textContent="";
+  if(m===null){
+   if(!dir)return fail(min);
+   m=cv.good;cvmsg.textContent=dir<0?"Keine früheren Bilder":"Keine späteren Bilder";
+  }
+  cv.min=m;cv.live=m===a.min;cvSyncBar();cvThumb();full(m);
+ };
+ if(a.miss.has(min))seek();else{full(min);cv.deb=setTimeout(seek,350)}
+}
+// Kleines Vorschaubild beim Ziehen: eines nach dem anderen, hängende (fehlende) nach 0,25 s überspringen
+function cvThumb(){
+ const c=cv,a=c.arch,min=c.min;
+ if(c.busy||a.miss.has(min))return;
+ const seq=c.busy=++c.seq,url=archUrl(a,min,"thumbnail"),im=new Image();
+ const next=()=>{if(c.busy!==seq)return;c.busy=0;if(c.on&&c===cv&&!c.sharp&&c.min!==min)cvThumb()};
+ const t=setTimeout(next,250);
+ im.onload=()=>{
+  clearTimeout(t);a.ok.add(min);
+  if(c.on&&c===cv&&!c.sharp&&seq>c.shown){c.shown=seq;cvs.style.backgroundImage=`url("${url}")`;cvApply()}
+  next();
+ };
+ im.onerror=()=>{clearTimeout(t);next()};
  im.src=url;
 }
-function cvGo(day,min,immediate){
+function cvGo(min,immediate,dir=0){
  const a=cv.arch;if(!a)return;
- if(min<0){if(day<3){day++;min=1430}else min=0}
- else if(day>0&&min>1430){day--;min=0}
- const maxM=day===0?a.min:1430;
- min=Math.max(0,Math.min(maxM,Math.round(min/10)*10));
- cv.day=day;cv.min=min;cv.live=(day===0&&min===a.min);
+ min=Math.max(0,Math.min(a.min,Math.round(min/10)*10));
+ const same=min===cv.min;
+ cv.min=min;cv.live=min===a.min;
  cvSyncBar();
+ if(same&&cv.sharp)return;
+ if(!same){cv.sharp=false;cv.req++;cvs.classList.remove("loading");cvmsg.textContent=""}
  clearTimeout(cv.deb);
- const run=()=>cvLoadFrame(archUrl(a,cv.day,cv.min),`Kein Bild um ${fmtHM(cv.min)} verfügbar`);
- if(immediate)run();else cv.deb=setTimeout(run,150);
+ cvThumb();
+ if(immediate)cvLoadFrame(dir);else cv.deb=setTimeout(cvLoadFrame,400);
 }
 function cvInitArch(a){
  if(!cv.on||!a)return;
- cv.arch=a;cv.day=0;cv.min=a.min;cv.live=true;
- const today=zh(Date.now())[0];
- cvdays.innerHTML=[0,1,2,3].map(d=>{const ds=shiftDate(a.date,-d);return`<button type="button" data-d="${d}" aria-pressed="${d===0}">${esc(dayLabel(ds,today))}</button>`}).join("");
+ cv.arch=a;cv.min=cv.good=a.min;a.ok.add(a.min);cv.live=true;
  cvmsg.textContent="";cvrw.hidden=false;cvSyncBar();
 }
 function cvApply(){
@@ -1897,39 +2076,34 @@ function cvApply(){
 function camOff(){if(!cv.on)return;cv.pano=false;cvrw.hidden=true;cvs.className="";cvs.style.backgroundImage="none";cvs.innerHTML=`<p class="cvoff">Bild gerade nicht verfügbar</p>`}
 function openCam(idx){
  const item=(CAMS[cur]||[])[idx];if(!item)return;
- const [n,sub,id]=item,t=Math.floor(Date.now()/6e5),isPano=id[0]==="r",src=camSrc(id,t,true),fallback=camSrc(id,t,false);
+ const [n,sub,id]=item,t=camT(),isPano=id[0]==="r",src=camSrc(id,t,true),fallback=camSrc(id,t,false);
  $("cvn").textContent=n;$("cvsub").textContent=sub;
  clearTimeout(cv.deb);
- cv={on:true,pano:isPano,x:0,y:0,z:1,pts:new Map(),g0:null,id,arch:null,day:0,min:0,live:true,req:0,deb:0};
+ cv={on:true,pano:isPano,x:0,y:0,z:1,pts:new Map(),g0:null,id,arch:null,min:0,live:true,req:0,deb:0,busy:0,seq:0,shown:0,good:0,sharp:false};
  cvrw.hidden=true;cvmsg.textContent="";cvUpdateMeta();
  cvs.className=isPano?"pano loading":"loading";cvs.setAttribute("aria-label",`Webcam ${n}`);cvs.setAttribute("role","img");
  if(isPano){
   cvs.innerHTML="";cvs.style.backgroundImage=`url("${fallback}")`;
   const req=++cv.req;
   const im=new Image();
-  im.onload=()=>{if(!cv.on||req!==cv.req)return;cvs.style.backgroundImage=`url("${src}")`;cvs.classList.remove("loading");cvApply()};
+  im.onload=()=>{if(!cv.on||req!==cv.req)return;cv.sharp=true;cvs.style.backgroundImage=`url("${src}")`;cvs.classList.remove("loading");cvApply()};
   im.onerror=()=>{if(!cv.on||req!==cv.req)return;cvs.classList.remove("loading");const ok=new Image();ok.onload=cvApply;ok.onerror=camOff;ok.src=fallback};
   im.src=src;
   if(camArch[id])cvInitArch(camArch[id]);
-  fetch(src,{method:"HEAD"}).then(r=>{
-   const ts=fmtCamTime(r.headers.get("last-modified"));if(ts)camTimes[id]=ts;
-   const a=parseArch(r.url);if(a)camArch[id]=a;
-   if(cv.on&&cv.id===id){if(a&&!cv.arch)cvInitArch(a);else cvUpdateMeta()}
-  }).catch(()=>{});
+  camMeta(id,t,true);
  }else{
   cvs.style.backgroundImage="none";
   cvs.innerHTML=`<img class="flat" src="${src}" alt="">`;
   const im=cvs.firstChild;im.onload=()=>cvs.classList.remove("loading");im.onerror=camOff;
-  if(!camTimes[id])fetch(fallback,{method:"HEAD"}).then(r=>{const ts=fmtCamTime(r.headers.get("last-modified"));if(!ts)return;camTimes[id]=ts;if(cv.on&&cv.id===id)cvUpdateMeta()}).catch(()=>{});
+  camMeta(id,t);
  }
  camv.showModal();requestAnimationFrame(cvApply);
 }
-cvdays.addEventListener("click",e=>{const b=e.target.closest("[data-d]");if(!b||!cv.arch)return;const d=+b.dataset.d;cvGo(d,d===0?cv.arch.min:(cv.day===0&&cv.min<360?720:cv.min),true)});
-cvlive.addEventListener("click",()=>{if(cv.arch)cvGo(0,cv.arch.min,true)});
-cvprev.addEventListener("click",()=>cvGo(cv.day,cv.min-10,true));
-cvnext.addEventListener("click",()=>cvGo(cv.day,cv.min+10,true));
-cvrng.addEventListener("input",()=>cvGo(cv.day,+cvrng.value,false));
-cvrng.addEventListener("change",()=>cvGo(cv.day,+cvrng.value,true));
+cvlive.addEventListener("click",()=>{if(cv.arch)cvGo(cv.arch.min,true)});
+cvprev.addEventListener("click",()=>cvGo(cv.min-10,true,-1));
+cvnext.addEventListener("click",()=>cvGo(cv.min+10,true,1));
+cvrng.addEventListener("input",()=>cvGo(+cvrng.value,false));
+cvrng.addEventListener("change",()=>cvGo(+cvrng.value,true));
 $("cvx").addEventListener("click",()=>camv.close());
 camv.addEventListener("click",e=>{if(e.target===camv)camv.close()});
 camv.addEventListener("close",()=>{clearTimeout(cv.deb);cv.on=false;cv.pts.clear();cvs.classList.remove("drag","loading")});
@@ -1965,11 +2139,12 @@ function defArea(){
 }
 function renderAll(){
  chips();
- if(sheet.classList.contains("open")){if(sel&&!ITEMS[sel.i])closeSheet();else renderSheet()}
+ if(sheet.classList.contains("open")){if((sel&&!ITEMS[sel.i])||(snSel&&!snowOf(snSel)))closeSheet();else renderSheet()}
  if(tab==="weather")weather();else applyAtmo();
  cams();
 }
 function render(){
+ if(!started){cur=defArea();index();setArea(cur);return}
  const had=ITEMS.length>0;
  if(!manual&&D){const d=defArea();if(d!==cur){index();setArea(d);return}}
  const keep=sel?ITEMS[sel.i]?.key:null;
@@ -1988,7 +2163,7 @@ async function load(){
   const j=await r.json(),changed=!D||j.fetched!==D.fetched;D=j;
   ls("jf-data",JSON.stringify(j));
   if(changed)render();else chips();
- }catch(_){if(!D)$("chip2").textContent="offline, keine Daten"}
+ }catch(_){if(!started)setArea(cur);if(!D)$("chip2").textContent="offline, keine Daten"}
  finally{busy=false}
 }
 let rz,rw=innerWidth;
@@ -1998,7 +2173,9 @@ const savedArea=ls("jf-area");
 if(savedArea&&AREA[savedArea]){cur=savedArea;manual=true}
 try{const c=ls("jf-data");if(c)D=JSON.parse(c)}catch(_){}
 if(D&&!manual)cur=defArea();
-index();setArea(cur);
+index();
+// Erster Besuch: kurz auf die Daten warten, damit nicht zuerst das falsche Gebiet lädt
+if(D||manual)setArea(cur);else{applyAtmo();setTimeout(()=>{if(!started)setArea(cur)},1500)}
 load();
 setInterval(()=>{if(document.visibilityState==="visible")load();else chips()},180000);
 setInterval(()=>{if(document.visibilityState==="visible")applyAtmo()},60000);
