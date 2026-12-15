@@ -5,14 +5,17 @@
 3. MeteoSwiss Open Data, Lokalprognosen (per HTTP-Range-Suche, ~1.7 MB statt ~137 MB)
 Fällt eine Quelle aus, bleibt der letzte gute Stand aus der bisherigen data.json erhalten.
 """
+import base64
 import concurrent.futures as cf
 import datetime as dt
 import json
 import math
 import os
 import re
+import struct
 import sys
 import time
+import zlib
 import zoneinfo
 
 import requests
@@ -20,6 +23,7 @@ import requests
 OUT = sys.argv[1] if len(sys.argv) > 1 else "site/data.json"
 PREV = os.environ.get("PREV_JSON", "")
 RESORT_URL = "https://www.jungfrau.ch/api/live-data/resort?locale=de"
+JF_SEASON_URL = "https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/"
 AD_URL = "https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten"
 SLF = "https://measurement-api.slf.ch/public/api"
 SLF_BULLETIN_URL = "https://aws.slf.ch/api/bulletin/caaml/de/json"
@@ -41,8 +45,46 @@ MS_POINTS = {
     "adelboden": (63, 1, "Adelboden", 1321),
     "lenk": (4473, 1, "Lenk", 1075),
 }
-MS_HOURLY = {"t": "tre200h0", "c": "jww003i0", "w": "fu3010h0", "g": "fu3010h1", "r": "rre150h0"}
+MS_HOURLY = {
+    "t": "tre200h0",
+    "c": "jww003i0",
+    "w": "fu3010h0",
+    "g": "fu3010h1",
+    "d": "dkl010h0",
+    "r": "rre150h0",
+    "p": "rp0003i0",
+}
+MS_DAILY = {"c": "jp2000d0", "mn": "tre200pn", "mx": "tre200px", "r": "rka150p0"}
 MS_HOURS = 48  # heute und morgen (Schweizer Zeit)
+MS_DAYS = 7
+RADAR_STAC = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-radar-precip/items"
+RADAR_META_POINTS = f"{MS}/ogd-local-forecasting_meta_point.csv"
+RADAR_CCS4 = (710, 640, 2255000, 1480000)  # (W, H, E0, N1) in LV95 (1 km/px)
+RADAR_CROP = (225, 180, 360, 230)  # (c0, r0, w, h) -> E 2480..2840 km, N 1070..1300 km
+RADAR_THRESH = (0.08, 0.25, 0.63, 1.6, 4.0, 10.0, 25.0, 63.0)
+SNOW_THRESH = (0.08, 0.4, 1.2, 3.5)
+RADAR_PAL = (
+    (0, 0, 0, 0),
+    (147, 197, 253, 165),
+    (56, 189, 248, 205),
+    (2, 132, 199, 225),
+    (34, 197, 94, 235),
+    (234, 179, 8, 242),
+    (249, 115, 22, 248),
+    (239, 68, 68, 252),
+    (217, 70, 239, 255),
+    # Schnee-Palette (Indizes 9..12): Eisweiss -> Eisblau -> Lavendel -> Violett
+    (224, 242, 254, 175),
+    (186, 230, 253, 215),
+    (196, 181, 253, 235),
+    (167, 139, 250, 250),
+)
+RADAR_DISK = [
+    (dx, dy, 1.0 - (dx * dx + dy * dy) / 22.0)
+    for dy in range(-4, 5)
+    for dx in range(-4, 5)
+    if dx * dx + dy * dy <= 18
+]
 UA = {"User-Agent": "CoreLifts (github.com/godinezjoel/CoreLifts)"}
 AREA_MAP = {"grindelwald_wengen": "gw", "grindelwald_first": "fi", "muerren_schilthorn": "mu"}
 CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560), "ad": (7.510, 46.463)}
@@ -231,8 +273,7 @@ def parse_resort(data):
             "alt": f"{valley_el}–{peak_el} m" if valley_el and peak_el else None,
             "hours": _area_hours(groups),
             "info": info,
-            "hours": _area_hours(groups),
-        "groups": groups,
+            "groups": groups,
             "sections": sections,
         }
         n_lifts = sum(len(g["items"]) for g in groups)
@@ -241,6 +282,40 @@ def parse_resort(data):
     if sum(len(g["items"]) for a in areas.values() for g in a["groups"]) == 0:
         raise ValueError("keine Anlagen im Resort-JSON gefunden")
     return {"stamp": stamp, "areas": areas}
+
+
+# ---------------- Jungfrau Saisonzeiten (Pistenbericht) ----------------
+JF_SEASON_MAP = {
+    "grindelwald-wengen": "gw",
+    "grindelwald-first": "fi",
+    "mürren-schilthorn": "mu",
+}
+
+
+def parse_jf_seasons(html_text):
+    """Extrahiert die offiziellen Wintersaison-Daten [von, bis] (DD.MM.YYYY) je Jungfrau-Gebiet."""
+    out = {}
+    for art in html_text.split('class="ski-report__resort"')[1:]:
+        title = re.search(r"<h[23][^>]*>(.*?)</h[23]>", art, re.S)
+        if not title:
+            continue
+        t_txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", title.group(1))).translate(HY).strip().lower()
+        key = JF_SEASON_MAP.get(t_txt)
+        if not key:
+            continue
+        starts, ends = [], []
+        for s0, s1 in re.findall(r"(\d{2}\.\d{2}\.\d{4})\s*[-–]\s*(\d{2}\.\d{2}\.\d{4})", art):
+            try:
+                starts.append(dt.datetime.strptime(s0, "%d.%m.%Y").date())
+                ends.append(dt.datetime.strptime(s1, "%d.%m.%Y").date())
+            except ValueError:
+                continue
+        if starts and ends:
+            out[key] = [min(starts).strftime("%d.%m.%Y"), max(ends).strftime("%d.%m.%Y")]
+    if not out:
+        raise ValueError("keine Saisonzeiten im Jungfrau-Pistenbericht gefunden")
+    log("JF seasons", out)
+    return out
 
 
 # ---------------- Adelboden-Lenk ----------------
@@ -275,6 +350,26 @@ def _parse_adelboden_items(block, today=None):
     return out
 
 
+def _extract_ad_season(blk, today):
+    """Extrahiert die aktuelle/kommende Wintersaison [von, bis] (DD.MM.YYYY) aus dem Adelboden-HTML."""
+    wy = today.year if today.month >= 8 else today.year - 1
+    w_start_lo, w_start_hi = dt.date(wy, 10, 15), dt.date(wy + 1, 2, 28)
+    w_end_lo, w_end_hi = dt.date(wy, 12, 1), dt.date(wy + 1, 5, 31)
+    starts, ends = [], []
+    for s0, s1 in re.findall(r"(\d{2}\.\d{2}\.\d{4})\s*[-–]\s*(\d{2}\.\d{2}\.\d{4})", blk):
+        try:
+            d0 = dt.datetime.strptime(s0, "%d.%m.%Y").date()
+            d1 = dt.datetime.strptime(s1, "%d.%m.%Y").date()
+        except ValueError:
+            continue
+        if w_start_lo <= d0 <= w_start_hi and w_end_lo <= d1 <= w_end_hi and d0 <= d1:
+            starts.append(d0)
+            ends.append(d1)
+    if not starts:
+        return None
+    return [min(starts).strftime("%d.%m.%Y"), max(ends).strftime("%d.%m.%Y")]
+
+
 def parse_adelboden(html_text, today=None):
     """Parst das Hauptgebiet Adelboden-Lenk (tab-accordion-46) aus adelboden-lenk.ch."""
     if today is None:
@@ -288,7 +383,8 @@ def parse_adelboden(html_text, today=None):
         )
         return m.group(1) if m else ""
 
-    lift_rows = _parse_adelboden_items(section_block("lifts"), today=today)
+    lifts_blk = section_block("lifts")
+    lift_rows = _parse_adelboden_items(lifts_blk, today=today)
     if not lift_rows:
         raise ValueError("keine Adelboden-Anlagen gefunden")
     by_grp = {}
@@ -316,6 +412,7 @@ def parse_adelboden(html_text, today=None):
         "alt": "1260–2330 m",
         "info": None,
         "hours": _area_hours(groups),
+        "season": _extract_ad_season(lifts_blk, today),
         "groups": groups,
         "sections": sections,
     }
@@ -439,6 +536,279 @@ def parse_slf():
     return {"snow": snow, "wind": wind, "manual": manual}
 
 
+def _wgs_to_lv95(lon, lat):
+    """Approximative Umrechnung WGS84 -> Schweizer LV95 (EPSG:2056, Genauigkeit < 1 m)."""
+    phi = (lat * 3600.0 - 169028.66) / 10000.0
+    lam = (lon * 3600.0 - 26782.5) / 10000.0
+    e = (
+        2600072.37
+        + 211455.93 * lam
+        - 10938.51 * lam * phi
+        - 0.36 * lam * phi * phi
+        - 44.54 * lam * lam * lam
+    )
+    n = (
+        1200147.07
+        + 308807.95 * phi
+        + 3745.25 * lam * lam
+        + 76.63 * phi * phi
+        - 194.56 * lam * lam * phi
+        + 119.79 * phi * phi * phi
+    )
+    return e, n
+
+
+def _png_chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+
+def _encode_png_indexed(w, h, idx_bytes):
+    """Schreibt ein kompaktes indiziertes RGBA-PNG (Pure Stdlib, ohne Pillow)."""
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0)
+    plte = b"".join(bytes(c[:3]) for c in RADAR_PAL)
+    trns = bytes(c[3] for c in RADAR_PAL)
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)
+        raw.extend(idx_bytes[y * w:(y + 1) * w])
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", ihdr)
+        + _png_chunk(b"PLTE", plte)
+        + _png_chunk(b"tRNS", trns)
+        + _png_chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        + _png_chunk(b"IEND", b"")
+    )
+
+
+def _radar_bin(v, snow=False):
+    if not (v >= RADAR_THRESH[0]):
+        return 0
+    if snow:
+        for idx, th in enumerate(SNOW_THRESH[1:], 9):
+            if v < th:
+                return idx
+        return 12
+    for idx, th in enumerate(RADAR_THRESH[1:], 1):
+        if v < th:
+            return idx
+    return len(RADAR_THRESH)
+
+
+def _extract_rzc_grid(h5_bytes):
+    """Entpackt das 710x640 float64-Niederschlagsgitter (mm/h) aus einer MeteoSwiss-rzc-HDF5-Datei."""
+    w, h, _, _ = RADAR_CCS4
+    need = w * h * 8
+    for i in range(len(h5_bytes) - 2):
+        if h5_bytes[i] == 0x78 and h5_bytes[i + 1] in (0x01, 0x5E, 0x9C, 0xDA):
+            try:
+                raw = zlib.decompress(h5_bytes[i:])
+            except zlib.error:
+                continue
+            if len(raw) == need:
+                return struct.unpack(f">{w * h}d", raw)
+    raise ValueError("kein 710x640 MeteoSwiss-Radargitter in HDF5 gefunden")
+
+
+def decode_rzc_frame(h5_bytes, ts):
+    """Rendert einen 1-km-MeteoSwiss-Radarframe (LV95-Ausschnitt Schweiz) als kompaktes PNG + Kennzahlen."""
+    vals = _extract_rzc_grid(h5_bytes)
+    gw, _, e0, n1 = RADAR_CCS4
+    c0, r0, cw, ch = RADAR_CROP
+    buf = bytearray(cw * ch)
+    mx = 0.0
+    wet = 0
+    for y in range(ch):
+        src_off = (r0 + y) * gw + c0
+        dst_off = y * cw
+        for x in range(cw):
+            v = vals[src_off + x]
+            if v >= RADAR_THRESH[0]:
+                buf[dst_off + x] = _radar_bin(v)
+                wet += 1
+                if v > mx:
+                    mx = v
+    at = {}
+    for k, (lon, lat) in CENTERS.items():
+        e, n = _wgs_to_lv95(lon, lat)
+        rc = int(round((e - e0) / 1000.0))
+        rr = int(round((n1 - n) / 1000.0))
+        best = 0.0
+        for dy in range(-5, 6):
+            r = rr + dy
+            if 0 <= r < RADAR_CCS4[1]:
+                base = r * gw
+                for dx in range(-5, 6):
+                    c = rc + dx
+                    if 0 <= c < gw:
+                        v = vals[base + c]
+                        if v > best:
+                            best = v
+        at[k] = round(best, 1)
+    img = "data:image/png;base64," + base64.b64encode(_encode_png_indexed(cw, ch, buf)).decode("ascii") if wet else ""
+    return {
+        "t": int(ts),
+        "fc": False,
+        "img": img,
+        "max": round(mx, 1),
+        "cov": round(wet / (cw * ch) * 100.0, 1),
+        "at": at,
+    }
+
+
+def build_forecast_radar_frame(ts, wet_pts, temps):
+    """Rendert einen stündlichen MeteoSwiss-Prognoseframe (Regen vs. Schnee) auf das 360x230 LV95-Gitter."""
+    _, _, cw, ch = RADAR_CROP
+    grid_v = [0.0] * (cw * ch)
+    grid_s = bytearray(cw * ch)
+    mx = 0.0
+    for key, x, y, v in wet_pts:
+        is_snow = 1 if (temps.get(key) is not None and temps[key] <= 1.0) else 0
+        if v > mx:
+            mx = v
+        for dx, dy, wt in RADAR_DISK:
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < cw and 0 <= ny < ch:
+                val = v * wt
+                off = ny * cw + nx
+                if val > grid_v[off]:
+                    grid_v[off] = val
+                    grid_s[off] = is_snow
+    buf = bytearray(cw * ch)
+    wet = 0
+    for i, val in enumerate(grid_v):
+        if val >= RADAR_THRESH[0]:
+            buf[i] = _radar_bin(val, snow=bool(grid_s[i]))
+            wet += 1
+    at, at_s = {}, {}
+    for k, (lon, lat) in CENTERS.items():
+        e, n = _wgs_to_lv95(lon, lat)
+        cx = int(round((e - 2480000) / 1000.0))
+        cy = int(round((1300000 - n) / 1000.0))
+        best, sn = 0.0, False
+        for dy in range(-5, 6):
+            ny = cy + dy
+            if 0 <= ny < ch:
+                row_off = ny * cw
+                for dx in range(-5, 6):
+                    nx = cx + dx
+                    if 0 <= nx < cw:
+                        val = grid_v[row_off + nx]
+                        if val > best:
+                            best = val
+                            sn = bool(grid_s[row_off + nx])
+        at[k] = round(best, 1)
+        if best >= RADAR_THRESH[0] and sn:
+            at_s[k] = 1
+    img = "data:image/png;base64," + base64.b64encode(_encode_png_indexed(cw, ch, buf)).decode("ascii") if wet else ""
+    out = {
+        "t": int(ts),
+        "fc": True,
+        "img": img,
+        "max": round(mx, 1),
+        "cov": round(wet / (cw * ch) * 100.0, 1),
+        "at": at,
+    }
+    if at_s:
+        out["sn"] = at_s
+    return out
+
+
+def parse_radar_forecast(run, start_utc, hours_ahead=15):
+    """Erstellt stündliche Niederschlags-Prognoseframes (+1..+15 h) aus MeteoSwiss rre150h0 + tre200h0."""
+    meta = {}
+    for line in get(RADAR_META_POINTS).text.splitlines()[1:]:
+        f = line.split(";")
+        if len(f) >= 12 and f[10] and f[11]:
+            e, n = float(f[10]), float(f[11])
+            if 2475000 <= e <= 2845000 and 1065000 <= n <= 1305000:
+                meta[(f[0].encode(), f[1].encode())] = (
+                    int(round((e - 2480000) / 1000.0)),
+                    int(round((1300000 - n) / 1000.0)),
+                )
+    if not meta:
+        raise ValueError("keine MeteoSwiss-Punkte in meta_point.csv")
+    base_h = start_utc.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+    slots = [base_h + dt.timedelta(hours=h) for h in range(hours_ahead)]
+    want = {s.strftime("%Y%m%d%H%M").encode(): int(s.timestamp()) for s in slots}
+    by_ts = {int(s.timestamp()): [] for s in slots}
+    need_temp = set()
+    with requests.get(ms_url(run, "rre150h0"), headers=UA, timeout=60, stream=True) as r:
+        r.raise_for_status()
+        for line in r.iter_lines(chunk_size=1 << 20):
+            f = line.split(b";")
+            if len(f) == 4 and f[2] in want and f[3] and f[3] != b"0.0":
+                xy = meta.get((f[0], f[1]))
+                if xy is not None:
+                    v = float(f[3])
+                    if v >= RADAR_THRESH[0]:
+                        ts = want[f[2]]
+                        key = (ts, f[0], f[1])
+                        by_ts[ts].append((key, xy[0], xy[1], v))
+                        need_temp.add(key)
+    temps = {}
+    if need_temp:
+        with requests.get(ms_url(run, "tre200h0"), headers=UA, timeout=60, stream=True) as r:
+            r.raise_for_status()
+            for line in r.iter_lines(chunk_size=1 << 20):
+                f = line.split(b";")
+                if len(f) == 4 and f[2] in want and f[3]:
+                    key = (want[f[2]], f[0], f[1])
+                    if key in need_temp:
+                        temps[key] = float(f[3])
+    frames = [build_forecast_radar_frame(int(s.timestamp()), by_ts[int(s.timestamp())], temps) for s in slots]
+    log("radar forecast frames", len(frames), "wet_pts", len(need_temp))
+    return frames
+
+
+def _rzc_ts(name):
+    m = re.match(r"^rzc(\d{2})(\d{3})(\d{2})(\d{2})vl\.001\.h5$", name)
+    if not m:
+        return None
+    yy, doy, hh, mm = map(int, m.groups())
+    t = dt.datetime(2000 + yy, 1, 1, hh, mm, tzinfo=dt.timezone.utc) + dt.timedelta(days=doy - 1)
+    return int(t.timestamp())
+
+
+def parse_radar(now, prev_frames=None):
+    """Lädt die letzten 2 Std. (10-min-Schritte) des offiziellen 1-km-MeteoSwiss-Radars (PRECIP/rzc)."""
+    days = [now.strftime("%Y%m%d")]
+    if now.hour < 3:
+        days.insert(0, (now - dt.timedelta(days=1)).strftime("%Y%m%d"))
+    cand = []
+    for d in days:
+        try:
+            r = get(f"{RADAR_STAC}/{d}-ch").json()
+        except Exception as e:
+            log("radar stac fail", d, e)
+            continue
+        for name, asset in (r.get("assets") or {}).items():
+            ts = _rzc_ts(name)
+            href = asset.get("href")
+            if ts and href:
+                cand.append((ts, href))
+    if not cand:
+        raise ValueError("keine MeteoSwiss-Radar-Dateien gefunden")
+    cand.sort()
+    # Letzte 2 Stunden in 10-Minuten-Schritten (13 Frames), neuester Frame immer dabei
+    latest_ts = cand[-1][0]
+    pick = [x for x in cand if x[0] >= latest_ts - 7200 and (x[0] // 60) % 10 == (latest_ts // 60) % 10]
+    if len(pick) < 2:
+        pick = cand[-13:]
+    cached = {f["t"]: f for f in (prev_frames or []) if isinstance(f, dict) and not f.get("fc") and "t" in f and "img" in f and "at" in f}
+
+    def fetch_one(item):
+        ts, href = item
+        if ts in cached:
+            return cached[ts]
+        return decode_rzc_frame(get(href).content, ts)
+
+    with cf.ThreadPoolExecutor(6) as ex:
+        frames = list(ex.map(fetch_one, pick[-13:]))
+    log("radar meteoswiss 1km frames", len(frames), "reused", sum(1 for ts, _ in pick[-13:] if ts in cached))
+    return {"src": "MeteoSwiss", "res": "1 km", "bbox": [2480000, 1070000, 2840000, 1300000], "frames": frames}
+
+
 # ---------------- MeteoSwiss ----------------
 def ms_url(run, p):
     return f"{MS}/{run[:8]}-ch/vnut12.lssw.{run}.{p}.csv"
@@ -546,7 +916,7 @@ def ms_rows_range(p, run, targets, hours):
     return out
 
 
-def ms_rows(p, run, pids, lo, hi):
+def ms_rows(p, run, pids, lo, hi, targets=None):
     """Streaming-Fallback für MeteoSwiss-CSVs."""
     ids, lo_b, hi_b = {str(x).encode() for x in pids}, lo.encode(), hi.encode()
     for i in range(3):
@@ -557,6 +927,7 @@ def ms_rows(p, run, pids, lo, hi):
                 lines = r.iter_lines(chunk_size=1 << 20)
                 head = next(lines).decode("latin-1").split(";")
                 ip, idt, iv = head.index("point_id"), head.index("Date"), len(head) - 1
+                ipt = head.index("point_type_id") if "point_type_id" in head else None
                 by_time, first = None, None
                 for line in lines:
                     f = line.split(b";")
@@ -571,7 +942,10 @@ def ms_rows(p, run, pids, lo, hi):
                     if by_time and d > hi_b:
                         break
                     if f[ip] in ids and lo_b <= d <= hi_b and f[iv].strip():
-                        out[(int(f[ip]), d.decode())] = float(f[iv])
+                        pid = int(f[ip])
+                        if targets is not None and ipt is not None and (int(f[ipt]), pid) not in targets:
+                            continue
+                        out[(pid, d.decode())] = float(f[iv])
             return out
         except Exception as e:
             log("retry", p, e)
@@ -584,25 +958,48 @@ def _fetch_ms_param(p, run, targets, pids, keys, hours):
         return ms_rows_range(p, run, targets, hours)
     except Exception as e:
         log("range fallback", p, e)
-        return ms_rows(p, run, pids, keys[0], keys[-1])
+        return ms_rows(p, run, pids, keys[0], keys[-1], targets=targets)
 
 
 def parse_meteoswiss(now):
-    """Stündliche MeteoSwiss-Lokalprognose für heute und morgen an den Punkten in MS_POINTS."""
+    """Stündliche (48 h) und tägliche (7 Tage) MeteoSwiss-Lokalprognose an den Punkten in MS_POINTS."""
     run = ms_latest_run(now)
     day0 = now.astimezone(ZURICH).replace(hour=0, minute=0, second=0, microsecond=0)
     t0 = day0.astimezone(dt.timezone.utc) + dt.timedelta(hours=1)
     keys = [(t0 + dt.timedelta(hours=i)).strftime("%Y%m%d%H%M") for i in range(MS_HOURS)]
     hours = [int(k) for k in keys]
+    dkeys = [(day0 + dt.timedelta(days=i)).strftime("%Y%m%d0000") for i in range(MS_DAYS)]
+    dates = [(day0 + dt.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(MS_DAYS)]
     pids = {pid for pid, _, _, _ in MS_POINTS.values()}
     targets = {(pt, pid) for pid, pt, _, _ in MS_POINTS.values()}
     st = {k: {"name": n, "elev": e} for k, (_, _, n, e) in MS_POINTS.items()}
-    with cf.ThreadPoolExecutor(len(MS_HOURLY)) as ex:
-        got = dict(zip(MS_HOURLY, ex.map(lambda p: _fetch_ms_param(p, run, targets, pids, keys, hours), MS_HOURLY.values())))
+    with cf.ThreadPoolExecutor(len(MS_HOURLY) + len(MS_DAILY)) as ex:
+        f_hr = {f: ex.submit(_fetch_ms_param, p, run, targets, pids, keys, hours) for f, p in MS_HOURLY.items()}
+        f_dy = {f: ex.submit(ms_rows, p, run, pids, dkeys[0], dkeys[-1], targets) for f, p in MS_DAILY.items()}
+        got = {f: fut.result() for f, fut in f_hr.items()}
+        got_d = {}
+        for f, fut in f_dy.items():
+            try:
+                got_d[f] = fut.result()
+            except Exception as e:
+                log("meteoswiss daily fail", f, e)
+                got_d[f] = {}
     for f in MS_HOURLY:
         for k, (pid, _, _, _) in MS_POINTS.items():
             v = [got[f].get((pid, d)) for d in keys]
             st[k][f] = [None if x is None else round(x, 1) if f in ("t", "r") else int(round(x)) for x in v]
+    if any(got_d.values()):
+        for k, (pid, _, _, _) in MS_POINTS.items():
+            st[k]["dy"] = [
+                {
+                    "d": dates[j],
+                    "c": None if got_d["c"].get((pid, dk)) is None else int(round(got_d["c"][(pid, dk)])),
+                    "mn": None if got_d["mn"].get((pid, dk)) is None else round(got_d["mn"][(pid, dk)], 1),
+                    "mx": None if got_d["mx"].get((pid, dk)) is None else round(got_d["mx"][(pid, dk)], 1),
+                    "r": None if got_d["r"].get((pid, dk)) is None else round(got_d["r"][(pid, dk)], 1),
+                }
+                for j, dk in enumerate(dkeys)
+            ]
     miss = {k: f for k in st for f in MS_HOURLY if all(x is None for x in st[k][f])}
     if miss:
         log("meteoswiss missing", miss)
@@ -643,6 +1040,26 @@ def main():
         if prev_ad:
             out["lifts"].setdefault("areas", {})["ad"] = prev_ad
         out["lifts"]["ad_ok"] = False
+
+    # Jungfrau Saisonzeiten (12 h wiederverwenden; ändern sich im Tagesverlauf praktisch nie)
+    ps = prev.get("seasons") or {}
+    try:
+        ps_t = dt.datetime.fromisoformat((ps.get("ts") or "").replace("Z", "+00:00"))
+        seas_reuse = bool(ps.get("areas")) and now - ps_t < dt.timedelta(hours=12)
+    except Exception:
+        seas_reuse = False
+    if seas_reuse:
+        out["seasons"] = ps
+    else:
+        try:
+            out["seasons"] = {"ts": now.isoformat(timespec="seconds"), "areas": parse_jf_seasons(get(JF_SEASON_URL).text)}
+        except Exception as e:
+            log("SEASON FAIL", repr(e))
+            if ps.get("areas"):
+                out["seasons"] = ps
+    for k, rng in ((out.get("seasons") or {}).get("areas") or {}).items():
+        if k in (out["lifts"].get("areas") or {}):
+            out["lifts"]["areas"][k]["season"] = rng
 
     try:
         out["slf"] = parse_slf()
@@ -685,7 +1102,8 @@ def main():
     try:
         run = dt.datetime.strptime(pw.get("run", ""), "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc)
         t0 = dt.datetime.fromisoformat(pw["t0"].replace("Z", "+00:00"))
-        reuse = pw.get("src") == "MeteoSwiss" and now - run < dt.timedelta(minutes=185) and now - t0 < dt.timedelta(hours=23)
+        has_new = all("d" in x and "p" in x and "dy" in x for x in (pw.get("st") or {}).values())
+        reuse = pw.get("src") == "MeteoSwiss" and has_new and now - run < dt.timedelta(minutes=185) and now - t0 < dt.timedelta(hours=23)
     except Exception:
         reuse = False
     if reuse:
@@ -698,6 +1116,36 @@ def main():
         except Exception as e:
             log("WEATHER FAIL", repr(e))
             out["weather"] = {**(pw if pw.get("src") == "MeteoSwiss" else {}), "ok": False}
+
+    # Niederschlagsradar (offizielles 1-km-MeteoSwiss-Radar PRECIP -2h + Prognose +12h)
+    prev_rad = prev.get("radar") or {}
+    try:
+        rad = parse_radar(now, prev_frames=prev_rad.get("frames") if prev_rad.get("src") == "MeteoSwiss" else None)
+        ms_run = (out.get("weather") or {}).get("run")
+        live_last = rad["frames"][-1]["t"]
+        prev_fc = [f for f in (prev_rad.get("frames") or []) if f.get("fc") and f["t"] > live_last]
+        if ms_run and prev_rad.get("fc_run") == ms_run and len(prev_fc) >= 12:
+            fc_frames = prev_fc[:12]
+            rad["fc_run"] = ms_run
+        elif ms_run:
+            try:
+                fc_all = parse_radar_forecast(ms_run, now, hours_ahead=15)
+                fc_frames = [f for f in fc_all if f["t"] > live_last][:12]
+                rad["fc_run"] = ms_run
+            except Exception as e:
+                log("RADAR FC FAIL", repr(e))
+                fc_frames = prev_fc[:12]
+                if prev_rad.get("fc_run"):
+                    rad["fc_run"] = prev_rad["fc_run"]
+        else:
+            fc_frames = []
+        rad["frames"] = rad["frames"] + fc_frames
+        rad["ok"] = True
+        out["radar"] = rad
+    except Exception as e:
+        log("RADAR FAIL", repr(e))
+        if prev_rad.get("frames"):
+            out["radar"] = {**prev_rad, "ok": False}
 
     # Deploy überspringen, wenn sich nichts geändert hat und der letzte Stand <30 min alt ist.
     changed = True

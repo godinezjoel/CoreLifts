@@ -4,8 +4,8 @@
   "description": "Live-Status aller Bahnen in Grindelwald-Wengen, First, Mürren-Schilthorn und Adelboden-Lenk, mit Panoramakarte, Wetter, Schnee und Webcams.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f5f6f7",
-  "theme_color": "#f5f6f7",
+  "background_color": "#162233",
+  "theme_color": "#162233",
   "lang": "de-CH",
   "icons": [
     {

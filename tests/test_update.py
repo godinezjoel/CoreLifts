@@ -208,6 +208,80 @@ class TestUpdate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 update.parse_slf()
 
+    def test_parse_radar(self):
+        import struct, zlib
+        self.assertEqual(update._rzc_ts("rzc263491345vl.001.h5"), int(dt.datetime(2026, 12, 15, 13, 45, tzinfo=dt.timezone.utc).timestamp()))
+        self.assertIsNone(update._rzc_ts("cpc2634913400_00060.001.h5"))
+        # Build a tiny synthetic 710x640 float64 MeteoSwiss CCS4 grid with rain near Grindelwald-Wengen
+        vals = [0.0] * (710 * 640)
+        e, n = update._wgs_to_lv95(7.955, 46.595)
+        rc, rr = int(round((e - 2255000) / 1000.0)), int(round((1480000 - n) / 1000.0))
+        vals[rr * 710 + rc] = 3.5
+        fake_h5 = b"\x89HDF\r\n\x1a\n" + zlib.compress(struct.pack(f">{len(vals)}d", *vals))
+        frame = update.decode_rzc_frame(fake_h5, 1797342300)
+        self.assertTrue(frame["img"].startswith("data:image/png;base64,"))
+        self.assertEqual(frame["max"], 3.5)
+        self.assertEqual(frame["at"]["gw"], 3.5)
+        self.assertEqual(frame["at"]["ad"], 0.0)
+        # Dry frame produces empty img
+        dry_h5 = b"\x89HDF\r\n\x1a\n" + zlib.compress(struct.pack(f">{len(vals)}d", *([0.0] * len(vals))))
+        dry = update.decode_rzc_frame(dry_h5, 1797342300)
+        self.assertEqual(dry["img"], "")
+        self.assertEqual(dry["max"], 0.0)
+        # Forecast frame with snow at Grindelwald-Wengen (-2.5 C) and rain at Adelboden (+4.0 C)
+        eg_e, eg_n = update._wgs_to_lv95(7.955, 46.595)
+        ad_e, ad_n = update._wgs_to_lv95(7.510, 46.463)
+        k1, k2 = (1797345900, b"1", b"1"), (1797345900, b"2", b"1")
+        fc = update.build_forecast_radar_frame(
+            1797345900,
+            [
+                (k1, int(round((eg_e - 2480000) / 1000)), int(round((1300000 - eg_n) / 1000)), 2.2),
+                (k2, int(round((ad_e - 2480000) / 1000)), int(round((1300000 - ad_n) / 1000)), 1.4),
+            ],
+            {k1: -2.5, k2: 4.0},
+        )
+        self.assertTrue(fc["fc"])
+        self.assertTrue(fc["img"].startswith("data:image/png;base64,"))
+        self.assertEqual(fc["at"]["gw"], 2.2)
+        self.assertEqual(fc["sn"].get("gw"), 1)
+        self.assertNotIn("ad", fc["sn"])
+        # Empty STAC raises
+        with patch.object(update, "get", return_value=Mock(json=lambda: {"assets": {}})):
+            with self.assertRaises(ValueError):
+                update.parse_radar(dt.datetime(2026, 12, 15, 13, 50, tzinfo=dt.timezone.utc))
+
+    def test_ms_rows_filters_point_type_id(self):
+        rows = [
+            "point_id;point_type_id;Date;jp2000d0",
+            "1028;1;202612150000;5",
+            "1028;3;202612150000;1",
+        ]
+        with patch.object(update.requests, "get", return_value=_FakeStream(rows)):
+            got = update.ms_rows("jp2000d0", "202612151200", {1028}, "202612150000", "202612160000", targets={(3, 1028)})
+        self.assertEqual(got, {(1028, "202612150000"): 1.0})
+
+    def test_parse_seasons(self):
+        jf_html = (
+            '<div class="ski-report__resort"><h2>Grindelwald-Wengen</h2>'
+            '<div class="ski-live-resort__season"><span>KS</span><strong>28.11.2026–25.04.2027</strong></div>'
+            '<div class="ski-live-resort__season"><span>Männlichen</span><strong>12.12.2026–04.04.2027</strong></div></div>'
+            '<div class="ski-report__resort"><h2>Grindelwald-First</h2>'
+            '<div class="ski-live-resort__season"><span>First</span><strong>19.12.2026–29.03.2027</strong></div></div>'
+            '<div class="ski-report__resort"><h2>Mürren-Schilthorn</h2>'
+            '<div class="ski-live-resort__season"><span>Mürren</span><strong>21.11.2026–02.05.2027</strong></div></div>'
+        )
+        got = update.parse_jf_seasons(jf_html)
+        self.assertEqual(got, {
+            "gw": ["28.11.2026", "25.04.2027"],
+            "fi": ["19.12.2026", "29.03.2027"],
+            "mu": ["21.11.2026", "02.05.2027"],
+        })
+        with self.assertRaises(ValueError):
+            update.parse_jf_seasons("<div>empty</div>")
+        ad_blk = "05.12.2026 - 15.01.2027 16.01.2027 - 04.04.2027 12.06.2027 - 24.10.2027 30.10.2027 - 03.12.2027"
+        self.assertEqual(update._extract_ad_season(ad_blk, dt.date(2026, 12, 15)), ["05.12.2026", "04.04.2027"])
+        self.assertEqual(update._extract_ad_season(ad_blk, dt.date(2027, 2, 10)), ["05.12.2026", "04.04.2027"])
+
 
 if __name__ == "__main__":
     unittest.main()
