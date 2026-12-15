@@ -11,7 +11,7 @@ CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app designed for
 - **One accent color:** Alpine blue (`#0b66c3`) reserved strictly for interactive focus, fresh-snow highlights, and links — never decorative washes or gradients.
 - **No emojis:** All weather, snow, wind, and UI indicators use authored monochrome SVG icons on a consistent `24×24` viewBox with `1.75px` rounded strokes.
 - **No eyebrows:** Never place uppercase tracked-out kicker/eyebrow labels above headings or groups. Use sentence case and weight/size hierarchy instead.
-- **Map:** Clean front-facing 2.5D alpine panorama per resort (looking straight at the mountain skyline against a calm matching sky, zero orthophoto noise) rendered natively for light (`#F2F4F7` sky, bright snow, soft slate rock, muted sage forests) and dark (`#14171A` sky, moonlight slate) modes from real elevation/landcover data and exact `data/geo.json` lift/piste coordinates, plus peak, village, and clickable webcam markers. Desktop (`≥ 900px`) shows lifts, lift names, pistes, numbers, landmarks, and webcam markers immediately; mobile (`< 900px`) shows clean lift lines only in overview and smoothly reveals lift names, pistes, numbers, and webcam markers when zooming in (`≥ 1.35×`). Lifts use green (open), amber (prep), or grey dashed (closed) with `✓`/`✕`/`◐` symbols; red is reserved for intermediate pistes.
+- **Map:** Clean front-facing 2.5D alpine panorama per resort (looking straight at the mountain skyline against a calm matching sky, zero orthophoto noise) rendered natively for light (`#F2F4F7` sky, bright snow, soft slate rock, muted sage forests) and dark (`#14171A` sky, moonlight slate) modes from real elevation/landcover data and exact `data/geo.json` lift/piste coordinates, plus peak, village, and clickable webcam markers. Desktop (`≥ 900px`) shows lifts, lift names, pistes, numbers, landmarks, and webcam markers immediately; mobile (`< 900px`) shows clean lift lines only in overview and smoothly reveals lift names, pistes, numbers, and webcam markers when zooming in (`≥ 1.35×`). Lifts use green (open), amber (prep), or grey dashed (closed) with `✓`/`✕`/`◐` symbols; red is reserved for intermediate pistes. SLF snow stations are small round snowflake markers, always visible (also in the phone overview); tapping one opens its snow depth in the sheet.
 
 ---
 
@@ -85,4 +85,5 @@ CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app designed for
   - Chevron rotation and subtle card content reveal when expanding `<details>` or the lift card.
   - Active segmented-tab switch and subtle button press feedback (`transform: scale(0.985)`).
   - Shimmer skeleton during cold network load only.
+  - First-visit splash (logo, ridge and lift line) covers real map loading only: it leaves as soon as the map is ready, after 2.5 s at the latest, and is skipped on later visits.
 - **Respect `prefers-reduced-motion: reduce`** by disabling all animations and transitions.
