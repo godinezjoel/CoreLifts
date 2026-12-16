@@ -33,6 +33,7 @@ class TestUpdate(unittest.TestCase):
         sample = {
             "lastUpdated": "2026-12-12T17:55:03Z",
             "resorts": [{
+                "lastUpdated": "2026-12-12T09:20:13Z",
                 "resort": {
                     "id": "grindelwald_first",
                     "valley": {"elevation": 1034},
@@ -46,14 +47,14 @@ class TestUpdate(unittest.TestCase):
                     "messages": {"de": ["*** Wochenendbetrieb ***"]},
                 },
                 "lifts": [
-                    {"name": "Grindel", "liftType": "CHAIR_LIFT_4_SEATS", "status": "OPEN", "showInReport": True, "orderInReport": 2},
+                    {"id": "fi_grindel", "name": "Grindel", "liftType": "CHAIR_LIFT_4_SEATS", "status": "OPEN", "showInReport": True, "orderInReport": 2},
                     {"name": "Oberjoch", "liftType": "CHAIR_LIFT_4_SEATS", "status": "IN_PREPARATION", "showInReport": True, "orderInReport": 1},
                     {"name": "Oberjoch", "liftType": "CHAIR_LIFT_4_SEATS", "status": "CLOSED", "showInReport": True, "orderInReport": 3},
                     {"name": "Hidden", "liftType": "SKI_LIFT", "status": "OPEN", "showInReport": False, "orderInReport": 4},
                     {"name": "Lawine", "liftType": "AVALANCHE_INFO", "status": "OPEN", "showInReport": True, "orderInReport": 5},
                 ],
                 "tracks": [
-                    {"name": "10 Oberjoch", "trackType": "PISTE_MEDIUM", "status": "OPEN", "showInReport": True, "orderInReport": 1},
+                    {"id": "fi_10", "name": "10 Oberjoch", "trackType": "PISTE_MEDIUM", "status": "OPEN", "showInReport": True, "orderInReport": 1},
                     {"name": "Panda Park", "trackType": "FUN", "status": "OPEN", "showInReport": True, "orderInReport": 2},
                     {"name": "Winterweg", "trackType": "HIKING", "status": "OPEN", "showInReport": True, "orderInReport": 3},
                     {"name": "Sommerweg", "trackType": "REPLACEMENT", "status": "OPEN", "showInReport": True, "orderInReport": 4},
@@ -61,8 +62,8 @@ class TestUpdate(unittest.TestCase):
             }],
         }
         got = update.parse_resort(sample)
-        self.assertEqual(got["stamp"], "12.12.2026 18:55")
         fi = got["areas"]["fi"]
+        self.assertEqual(fi["stamp"], "2026-12-12T09:20:13Z")  # Zeit des Gebiets, nicht des ganzen Feeds
         self.assertEqual(fi["km"], [5, 58])
         self.assertEqual(fi["lifts"], [2, 7])
         self.assertEqual(fi["quality"], "Pulver")
@@ -70,10 +71,10 @@ class TestUpdate(unittest.TestCase):
         items = fi["groups"][0]["items"]
         self.assertEqual(items, [
             {"n": "Oberjoch", "s": "p", "k": "chair"},
-            {"n": "Grindel", "s": "o", "k": "chair"},
+            {"n": "Grindel", "s": "o", "id": "fi_grindel", "k": "chair"},
         ])
         self.assertEqual(fi["sections"], {
-            "Pisten": [{"n": "10 Oberjoch", "s": "o"}],
+            "Pisten": [{"n": "10 Oberjoch", "s": "o", "id": "fi_10"}],
             "Parks": [{"n": "Panda Park", "s": "o"}],
         })
 
@@ -281,6 +282,55 @@ class TestUpdate(unittest.TestCase):
         ad_blk = "05.12.2026 - 15.01.2027 16.01.2027 - 04.04.2027 12.06.2027 - 24.10.2027 30.10.2027 - 03.12.2027"
         self.assertEqual(update._extract_ad_season(ad_blk, dt.date(2026, 12, 15)), ["05.12.2026", "04.04.2027"])
         self.assertEqual(update._extract_ad_season(ad_blk, dt.date(2027, 2, 10)), ["05.12.2026", "04.04.2027"])
+
+    def test_only_due_sources_are_fetched(self):
+        def at(h, m=0, d=16):
+            return dt.datetime(2026, 12, d, h, m, tzinfo=dt.timezone.utc)
+
+        # Automatische Stationen: alle 30 min
+        auto = {"snow": [{"code": "A", "time": "2026-12-16T09:00:00Z"}]}
+        self.assertFalse(update.slf_auto_due(auto, at(9, 30)))
+        self.assertTrue(update.slf_auto_due(auto, at(9, 36)))
+        self.assertTrue(update.slf_auto_due({}, at(9)))
+        # Messfelder: morgens, bis der heutige Wert da ist, längstens bis Mittag
+        old, new = ({"manual": [{"code": "M", "time": f"2026-12-{d}T06:00:00Z"}]} for d in (15, 16))
+        self.assertFalse(update.slf_manual_due(old, at(5, 30)))
+        self.assertTrue(update.slf_manual_due(old, at(7)))
+        self.assertFalse(update.slf_manual_due(new, at(7)))
+        self.assertFalse(update.slf_manual_due(old, at(11, 30)))
+        # Bulletin: ab angekündigter Zeit, sonst alle 2 h
+        av = {"levels": {"gw": 2}, "ts": "2026-12-16T06:30:00+00:00", "next": "2026-12-16T07:00:00Z"}
+        self.assertFalse(update.aval_due(av, at(6, 45)))
+        self.assertTrue(update.aval_due(av, at(7, 1)))
+        self.assertTrue(update.aval_due({**av, "next": None}, at(8, 31)))
+        self.assertEqual(update.bulletin_next({"bulletins": [{"nextUpdate": "2026-12-17T07:00:00Z"}, {"nextUpdate": "2026-12-16T16:00:00Z"}, {}]}), "2026-12-16T16:00:00Z")
+
+    def test_slf_reuses_and_keeps_failed_stations(self):
+        now = dt.datetime(2026, 12, 16, 13, 0, tzinfo=dt.timezone.utc)
+        prev = {
+            "snow": [{"code": "A", "elev": 2000, "time": "2026-12-16T12:00:00Z"}, {"code": "B", "elev": 2300, "time": "2026-12-16T12:00:00Z"}],
+            "wind": [], "manual": [{"code": "M", "elev": 1500, "time": "2026-12-16T06:00:00Z"}],
+        }
+        fresh_a = {"code": "A", "elev": 2000, "time": "2026-12-16T12:30:00Z"}
+        with patch.object(update, "parse_slf_auto", return_value=([fresh_a], [])), patch.object(update, "parse_slf_manual") as man:
+            got = update.parse_slf(prev, now)
+        man.assert_not_called()
+        self.assertEqual(got["snow"], [prev["snow"][1], fresh_a])
+        self.assertEqual(got["manual"], prev["manual"])
+
+    def test_get_does_not_retry_404(self):
+        resp = Mock(status_code=404)
+        resp.raise_for_status.side_effect = requests.HTTPError("404", response=resp)
+        with patch.object(update.requests, "get", return_value=resp) as g, patch.object(update.time, "sleep") as sl:
+            with self.assertRaises(requests.HTTPError):
+                update.get("https://example.test")
+        self.assertEqual(g.call_count, 1)
+        sl.assert_not_called()
+
+    def test_payload_ignores_fetch_times(self):
+        a = {"fetched": "1", "lifts": {"ts": "1", "ad_ts": "1", "areas": {"gw": 1}}}
+        b = {"fetched": "2", "lifts": {"ts": "2", "ad_ts": "2", "areas": {"gw": 1}}}
+        self.assertEqual(update._payload(a), update._payload(b))
 
 
 if __name__ == "__main__":

@@ -13,17 +13,18 @@ Read this before editing anything. This app is intentionally small, fast, and ze
 ## 2. Data Pipeline Rules (`scripts/update.py` & `.github/workflows/update.yml`)
 
 - **Never wipe good cached data:** Every upstream parser (`lifts`, `slf`, `weather`) must raise an error if it gets empty or structurally broken data, so `main()` preserves the previous `prev.json` snapshot and sets `"ok": false`.
-- **Server-side fetching only:** Never fetch lift, snow, or weather APIs directly from the browser (CORS/rate-limit risk). Only lazy-loaded webcam images hit external hosts from the client.
+- **Server-side fetching, one exception:** The browser may fetch the Jungfrau lift feed directly (`loadLive()`: on open and every 3 min while visible, no retries). It only overlays status, counts and km onto `data.json` by lift/piste `id`; if fewer than 80 % of the ids match, `data.json` wins. Never fetch other lift, snow, or weather APIs from the browser. Webcam images also load from external hosts.
 - **Respect bandwidth & rate limits:**
   - MeteoSwiss CSVs are ~33 MB each. Use HTTP byte-range requests (with streaming fallback) and reuse recent runs instead of downloading 130+ MB every hour.
-  - SLF stations update every 30 min — fetch them in parallel and avoid redundant work.
-  - Skip deploying GitHub Pages when the data payload (excluding `fetched`) has not changed.
+  - Fetch each source only when it is due: lifts and new radar frames every run, automatic SLF stations every 30 min, manual SLF stations in the morning only, weather every 3 h, the avalanche bulletin at its `nextUpdate` (else every 2 h), season dates daily.
+  - Skip deploying GitHub Pages when the data payload (excluding pure fetch times, see `_payload`) has not changed.
 - **No undocumented schema guessing:** Verify live API/feed shapes before changing parsers, and keep fixture/unit tests in `tests/` covering edge cases.
 - **Keep `SAVE_PDF` / debug dumps before parsing** so failures still produce artifacts.
 
 ## 3. Frontend & UX Rules (`index.html` & `DESIGN.md`)
 
 - **Follow `DESIGN.md`:** Light-mode monochrome palette, single accent (`#0b66c3`), one system font, restrained radii (`4/6/10px`), no emojis (authored SVG icons only), no uppercase eyebrows, phone-first responsive grid.
+- **Operating hours win over the feed:** Upstream keeps reporting lifts as open after closing time. `applyHours()` shows them closed after their closing time, and before opening while the status is still from the previous day. Keep lift times per area (`stamp` = last upstream change, `ts`/`ad_ts` = last check).
 - **Lift status comes first:** Full-screen map is the home screen; the lift summary chip (`x/y Lifte offen`) sits directly under the resort picker and opens the full lift list (bottom sheet on phones, right panel on desktop). Weather and Webcams are separate tabs in the floating glass nav. Keep the map clean without a legend, and keep lift labels pinned to fixed map coordinates so they don't jump when panning.
 - **Color & accessibility (WCAG AA in light and dark mode):**
   - **Red is reserved for intermediate pistes.** Closed lifts must be **grey / dashed**, never solid red.

@@ -139,10 +139,30 @@ def get(url, **kw):
             r = requests.get(url, headers=UA, timeout=30, **kw)
             r.raise_for_status()
             return r
+        except requests.HTTPError as e:
+            code = e.response.status_code if e.response is not None else 0
+            if 400 <= code < 500 and code not in (408, 429):
+                raise  # 404 & Co. werden durch Warten nicht besser
+            log("retry", url, e)
+            time.sleep(2 + i * 3)
         except Exception as e:
             log("retry", url, e)
             time.sleep(2 + i * 3)
     raise RuntimeError("failed " + url)
+
+
+def _ts(v):
+    """ISO-Zeit -> datetime (UTC-bewusst) oder None."""
+    try:
+        return dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def fresh(ts, now, **age):
+    """True, wenn der Zeitstempel jünger als die angegebene Dauer ist."""
+    t = _ts(ts)
+    return t is not None and now - t < dt.timedelta(**age)
 
 
 def _extract_hours(text, today=None):
@@ -193,15 +213,6 @@ def _area_hours(groups):
 
 # ---------------- Jungfrau Live-JSON ----------------
 def parse_resort(data):
-    lu = data.get("lastUpdated")
-    stamp = None
-    if lu:
-        try:
-            ts = dt.datetime.fromisoformat(lu.replace("Z", "+00:00")).astimezone(ZURICH)
-            stamp = ts.strftime("%d.%m.%Y %H:%M")
-        except Exception:
-            stamp = lu
-
     areas = {}
     for res in data.get("resorts") or []:
         rid = (res.get("resort") or {}).get("id")
@@ -237,6 +248,8 @@ def parse_resort(data):
             seen.add((name, ltype))
             grp, kind = LIFT_GROUP.get(ltype, ("Anlagen", ""))
             item = {"n": name, "s": STATUS_MAP.get(l.get("status"), "c")}
+            if l.get("id"):
+                item["id"] = l["id"]  # damit das Frontend den Live-Status direkt zuordnen kann
             if kind:
                 item["k"] = kind
             fr, to = _extract_hours(l.get("info"))
@@ -256,10 +269,14 @@ def parse_resort(data):
             sec = TRACK_SEC.get(t.get("trackType"))
             name = (t.get("name") or "").strip()
             if sec and name:
-                sections.setdefault(sec, []).append({"n": name, "s": STATUS_MAP.get(t.get("status"), "c")})
+                item = {"n": name, "s": STATUS_MAP.get(t.get("status"), "c")}
+                if t.get("id"):
+                    item["id"] = t["id"]
+                sections.setdefault(sec, []).append(item)
 
         cond = peak_snow.get("condition")
         areas[key] = {
+            "stamp": res.get("lastUpdated") or data.get("lastUpdated"),
             "km": [round(pistes["metersOpen"] / 1000), round(pistes["metersTotal"] / 1000)]
             if pistes.get("metersTotal") is not None
             else None,
@@ -281,7 +298,7 @@ def parse_resort(data):
 
     if sum(len(g["items"]) for a in areas.values() for g in a["groups"]) == 0:
         raise ValueError("keine Anlagen im Resort-JSON gefunden")
-    return {"stamp": stamp, "areas": areas}
+    return {"areas": areas}
 
 
 # ---------------- Jungfrau Saisonzeiten (Pistenbericht) ----------------
@@ -441,6 +458,18 @@ def parse_avalanche(data):
     return out
 
 
+def bulletin_next(data):
+    """Frühester angekündigter Zeitpunkt des nächsten Bulletins (ISO) oder None."""
+    ts = [b["nextUpdate"] for b in data.get("bulletins") or [] if _ts(b.get("nextUpdate"))]
+    return min(ts, key=_ts) if ts else None
+
+
+def aval_due(prev, now):
+    """Bulletin neu holen: sobald das nächste angekündigt war, sonst alle 2 h (ausserordentliche Ausgaben)."""
+    nxt = _ts(prev.get("next"))
+    return not prev.get("levels") or not fresh(prev.get("ts"), now, hours=2) or (nxt is not None and now >= nxt)
+
+
 # ---------------- SLF ----------------
 def in_bboxes(lon, lat):
     return any(b[0] <= lon <= b[2] and b[1] <= lat <= b[3] for b in BBOXES)
@@ -458,7 +487,48 @@ def _fetch_station(path):
         return None
 
 
-def parse_slf():
+def _keep_missing(new, old):
+    """Stationen, deren Abruf scheiterte, behalten ihren letzten Wert (mit alter Messzeit)."""
+    have = {s["code"] for s in new}
+    return sorted(new + [s for s in old or [] if s["code"] not in have], key=lambda s: -s["elev"])
+
+
+def slf_auto_due(prev, now):
+    """Automatische Stationen messen alle 30 min."""
+    times = [s.get("time") for s in (prev.get("snow") or []) + (prev.get("wind") or [])]
+    times = [t for t in times if _ts(t)]
+    return not times or not fresh(max(times, key=_ts), now, minutes=35)
+
+
+def slf_manual_due(prev, now):
+    """Messfelder melden einmal am Morgen: ab 7 Uhr bis alle den heutigen Wert haben, längstens bis Mittag."""
+    man = prev.get("manual") or []
+    if not man:
+        return True
+    loc = now.astimezone(ZURICH)
+    return 7 <= loc.hour < 12 and any(
+        _ts(s.get("time")) is None or _ts(s["time"]).astimezone(ZURICH).date() < loc.date() for s in man
+    )
+
+
+def parse_slf(prev=None, now=None):
+    """Holt nur die fälligen Stationsarten, der Rest kommt aus der bisherigen data.json."""
+    prev = prev or {}
+    now = now or dt.datetime.now(dt.timezone.utc)
+    out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual")}
+    if slf_auto_due(prev, now):
+        snow, wind = parse_slf_auto()
+        out["snow"], out["wind"] = _keep_missing(snow, out["snow"]), _keep_missing(wind, out["wind"])
+    else:
+        log("SLF auto reuse")
+    if slf_manual_due(prev, now):
+        out["manual"] = _keep_missing(parse_slf_manual(), out["manual"])
+    else:
+        log("SLF manual reuse")
+    return out
+
+
+def parse_slf_auto():
     st = get(f"{SLF}/imis/stations").json()
     st = [s for s in st if in_bboxes(s["lon"], s["lat"])]
     daily = {}
@@ -504,6 +574,14 @@ def parse_slf():
             })
             wind.append(base)
 
+    log("SLF snow", [(s["code"], s["hs"], s["hn"]) for s in snow])
+    log("SLF wind", [(s["code"], s["vw"]) for s in wind])
+    if not snow and not wind:
+        raise ValueError("keine SLF-Stationsdaten")
+    return snow, wind
+
+
+def parse_slf_manual():
     manual = []
     try:
         sp = get(f"{SLF}/study-plot/stations").json()
@@ -524,16 +602,8 @@ def parse_slf():
                 })
     except Exception as e:
         log("study-plot fail", e)
-
-    snow.sort(key=lambda s: -s["elev"])
-    wind.sort(key=lambda s: -s["elev"])
-    manual.sort(key=lambda s: -s["elev"])
-    log("SLF snow", [(s["code"], s["hs"], s["hn"]) for s in snow])
-    log("SLF wind", [(s["code"], s["vw"]) for s in wind])
     log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual])
-    if not snow and not wind:
-        raise ValueError("keine SLF-Stationsdaten")
-    return {"snow": snow, "wind": wind, "manual": manual}
+    return manual
 
 
 def _wgs_to_lv95(lon, lat):
@@ -790,9 +860,9 @@ def parse_radar(now, prev_frames=None):
     if not cand:
         raise ValueError("keine MeteoSwiss-Radar-Dateien gefunden")
     cand.sort()
-    # Letzte 2 Stunden in 10-Minuten-Schritten (13 Frames), neuester Frame immer dabei
+    # Letzte 2 Stunden auf vollen 10 Minuten (13 Frames): fixes Raster, damit fertige Frames wiederverwendet werden
     latest_ts = cand[-1][0]
-    pick = [x for x in cand if x[0] >= latest_ts - 7200 and (x[0] // 60) % 10 == (latest_ts // 60) % 10]
+    pick = [x for x in cand if x[0] >= latest_ts - 7200 and x[0] % 600 == 0]
     if len(pick) < 2:
         pick = cand[-13:]
     cached = {f["t"]: f for f in (prev_frames or []) if isinstance(f, dict) and not f.get("fc") and "t" in f and "img" in f and "at" in f}
@@ -1010,14 +1080,17 @@ def parse_meteoswiss(now):
 
 
 def _payload(d):
-    return {k: v for k, v in d.items() if k != "fetched"}
+    """Inhalt ohne reine Abrufzeiten (die allein lösen keinen Deploy aus)."""
+    p = {k: v for k, v in d.items() if k != "fetched"}
+    p["lifts"] = {k: v for k, v in (d.get("lifts") or {}).items() if k not in ("ts", "ad_ts")}
+    return p
 
 
 def main():
     prev = {}
     if PREV and os.path.exists(PREV):
         try:
-            with open(PREV) as f:
+            with open(PREV, encoding="utf-8") as f:
                 prev = json.load(f)
         except Exception:
             prev = {}
@@ -1027,6 +1100,7 @@ def main():
     try:
         out["lifts"] = parse_resort(get(RESORT_URL).json())
         out["lifts"]["ok"] = True
+        out["lifts"]["ts"] = out["fetched"]
     except Exception as e:
         log("RESORT FAIL", repr(e))
         out["lifts"] = {**prev.get("lifts", {}), "ok": False}
@@ -1034,21 +1108,19 @@ def main():
     try:
         out["lifts"].setdefault("areas", {})["ad"] = parse_adelboden(get(AD_URL).text)
         out["lifts"]["ad_ok"] = True
+        out["lifts"]["ad_ts"] = out["fetched"]
     except Exception as e:
         log("ADELBODEN FAIL", repr(e))
         prev_ad = (prev.get("lifts") or {}).get("areas", {}).get("ad")
         if prev_ad:
             out["lifts"].setdefault("areas", {})["ad"] = prev_ad
         out["lifts"]["ad_ok"] = False
+        if (prev.get("lifts") or {}).get("ad_ts"):
+            out["lifts"]["ad_ts"] = prev["lifts"]["ad_ts"]
 
-    # Jungfrau Saisonzeiten (12 h wiederverwenden; ändern sich im Tagesverlauf praktisch nie)
+    # Jungfrau Saisonzeiten (24 h wiederverwenden; ändern sich praktisch nie)
     ps = prev.get("seasons") or {}
-    try:
-        ps_t = dt.datetime.fromisoformat((ps.get("ts") or "").replace("Z", "+00:00"))
-        seas_reuse = bool(ps.get("areas")) and now - ps_t < dt.timedelta(hours=12)
-    except Exception:
-        seas_reuse = False
-    if seas_reuse:
+    if ps.get("areas") and fresh(ps.get("ts"), now, hours=24):
         out["seasons"] = ps
     else:
         try:
@@ -1062,24 +1134,20 @@ def main():
             out["lifts"]["areas"][k]["season"] = rng
 
     try:
-        out["slf"] = parse_slf()
+        out["slf"] = parse_slf(prev.get("slf"), now)
         out["slf"]["ok"] = True
     except Exception as e:
         log("SLF FAIL", repr(e))
         out["slf"] = {**prev.get("slf", {}), "ok": False}
 
-    # SLF-Lawinenbulletin (aktualisiert 2x täglich; 60 min wiederverwenden spart ~2 MB pro Lauf)
+    # SLF-Lawinenbulletin: nur holen, wenn ein neues fällig ist
     pa = prev.get("aval") or {}
-    try:
-        pa_t = dt.datetime.fromisoformat((pa.get("ts") or "").replace("Z", "+00:00"))
-        aval_reuse = bool(pa.get("levels")) and now - pa_t < dt.timedelta(minutes=60)
-    except Exception:
-        aval_reuse = False
-    if aval_reuse:
+    if not aval_due(pa, now):
         out["aval"] = pa
     else:
         try:
-            out["aval"] = {"ts": now.isoformat(timespec="seconds"), "levels": parse_avalanche(get(SLF_BULLETIN_URL).json())}
+            bul = get(SLF_BULLETIN_URL).json()
+            out["aval"] = {"ts": now.isoformat(timespec="seconds"), "next": bulletin_next(bul), "levels": parse_avalanche(bul)}
         except Exception as e:
             log("AVAL FAIL", repr(e))
             if pa.get("levels"):
@@ -1124,17 +1192,17 @@ def main():
         ms_run = (out.get("weather") or {}).get("run")
         live_last = rad["frames"][-1]["t"]
         prev_fc = [f for f in (prev_rad.get("frames") or []) if f.get("fc") and f["t"] > live_last]
-        if ms_run and prev_rad.get("fc_run") == ms_run and len(prev_fc) >= 12:
-            fc_frames = prev_fc[:12]
+        if ms_run and prev_rad.get("fc_run") == ms_run and len(prev_fc) >= 8:
+            fc_frames = prev_fc
             rad["fc_run"] = ms_run
         elif ms_run:
             try:
                 fc_all = parse_radar_forecast(ms_run, now, hours_ahead=15)
-                fc_frames = [f for f in fc_all if f["t"] > live_last][:12]
+                fc_frames = [f for f in fc_all if f["t"] > live_last]
                 rad["fc_run"] = ms_run
             except Exception as e:
                 log("RADAR FC FAIL", repr(e))
-                fc_frames = prev_fc[:12]
+                fc_frames = prev_fc
                 if prev_rad.get("fc_run"):
                     rad["fc_run"] = prev_rad["fc_run"]
         else:
@@ -1159,7 +1227,7 @@ def main():
             pass
 
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
-    with open(OUT, "w") as f:
+    with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     log("wrote", OUT, os.path.getsize(OUT), "bytes")
 
