@@ -74,7 +74,7 @@ class TestUpdate(unittest.TestCase):
             {"n": "Grindel", "s": "o", "id": "fi_grindel", "k": "chair"},
         ])
         self.assertEqual(fi["sections"], {
-            "Pisten": [{"n": "10 Oberjoch", "s": "o", "id": "fi_10"}],
+            "Pisten": [{"n": "10 Oberjoch", "s": "o", "id": "fi_10", "d": "intermediate"}],
             "Parks": [{"n": "Panda Park", "s": "o"}],
         })
 
@@ -130,6 +130,35 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(update._extract_close_time(ad_html, dt.date(2026, 12, 13)), "16:30")
         self.assertEqual(update._extract_close_time(ad_html, dt.date(2027, 2, 10)), "17:00")
         self.assertEqual(update._extract_hours(ad_html, dt.date(2026, 12, 13)), ("08:00", "16:30"))
+
+    def test_parse_hours_live_texts(self):
+        dec, feb = dt.date(2026, 12, 16), dt.date(2027, 2, 2)
+        laeger = "Saisonzeiten: 12.12.2026 bis 04.04.2027 Betriebszeiten Täglich 09:00 – 16:00 Uhr / ab 30.01.2027 bis 16:30 Uhr **Anlagetyp** 4er"
+        self.assertEqual(update.parse_hours(laeger, dec), {"from": "09:00", "to": "16:00"})
+        self.assertEqual(update.parse_hours(laeger, dt.date(2027, 1, 29)), {"from": "09:00", "to": "16:00"})
+        self.assertEqual(update.parse_hours(laeger, dt.date(2027, 1, 30)), {"from": "09:00", "to": "16:30"})
+        wm = ("Saisonzeiten: 12. Dezember 2026 bis 04. April 2027 Betriebszeiten: Bergfahrt: Täglich 08:15-16:15 Uhr / ab 30.01.2027 bis 16:45 Uhr "
+              "Talfahrt: Täglich 08:15-16:30 Uhr / ab 30.01.2027 bis 17:00 Uhr Beförderungskapazität: 800 Pers./h")
+        self.assertEqual(update.parse_hours(wm, dec), {"from": "08:15", "to": "16:30", "up": "16:15"})
+        self.assertEqual(update.parse_hours(wm, feb), {"from": "08:15", "to": "17:00", "up": "16:45"})
+        self.assertEqual(update.parse_hours("Täglich 08.30 - 16.00 Uhr **Anlagetyp** 6er", dec), {"from": "08:30", "to": "16:00"})
+        gm = ("Saisonzeiten: 07.12.{0} bis 06.04.{1} 7. Dezember {0} bis 24. Januar {1} ab Grindelwald Terminal: 8.00 – 16.00 Uhr Letzte Talfahrt ab Männlichen: 16.30 Uhr "
+              "25. Januar bis 6. April {1} ab Grindelwald Terminal: 8.00 – 16.30 Uhr Letzte Talfahrt ab Männlichen: 17.00 Uhr")
+        self.assertEqual(update.parse_hours(gm.format(2024, 2025), dec), {})  # abgelaufene Saison
+        self.assertEqual(update.parse_hours(gm.format(2026, 2027), dec), {"from": "08:00", "to": "16:30", "up": "16:00"})
+        self.assertEqual(update.parse_hours(gm.format(2026, 2027), feb), {"from": "08:00", "to": "17:00", "up": "16:30"})
+        self.assertEqual(update.parse_hours("Letzte Bergfahrt für Skifahrer: 15:10 Uhr", dec), {"up": "15:10"})
+        self.assertEqual(
+            update.parse_hours("Letzte Bergfahrt für Skifahrer: 15:00 Uhr bis Schilthorn 15:10 Uhr bis Birg", dec),
+            {"up": "15:10", "upn": "15:00 bis Schilthorn, 15:10 bis Birg"},
+        )
+        self.assertEqual(update.parse_hours(None, dec), {})
+        # Adelboden: ohne Doppelpunkt und ohne «Uhr»
+        ad = "05.12.2026 - 15.01.2027 | 08:00 - 16:30 Letzte Bergfahrt 16:00 Letzte Talfahrt 16:30 16.01.2027 - 04.04.2027 | 08:00 - 17:00 Letzte Bergfahrt 16:30 Letzte Talfahrt 17:00"
+        self.assertEqual(update.parse_hours(ad, dec), {"from": "08:00", "to": "16:30", "up": "16:00"})
+        self.assertEqual(update.parse_hours(ad, feb), {"from": "08:00", "to": "17:00", "up": "16:30"})
+        # Zeiten vor den Saisondaten
+        self.assertEqual(update.parse_hours("täglich 09:00 - 16:00 Uhr Saisonzeiten: 12.12.2026 bis 04.04.2027", dec), {"from": "09:00", "to": "16:00"})
 
     def test_area_hours_filters_commuter_transit(self):
         groups = [{"g": "Bahnen", "items": [

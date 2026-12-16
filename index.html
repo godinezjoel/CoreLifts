@@ -37,7 +37,7 @@
  --glass:rgba(15,23,42,.38);--glass-l:rgba(255,255,255,.24);--glass-sh:rgba(0,0,0,.26);--glass-hl:rgba(255,255,255,.24);--ind:rgba(255,255,255,.22);--ind-hl:rgba(255,255,255,.28);
  --sh-pop:0 14px 36px rgba(0,0,0,.42);--scrim:rgba(6,10,20,.42);
  --case:#FFFFFF;--ring:#FFFFFF;--stn:#1C1C1C;
- --p-easy:#2F6FD6;--p-intermediate:#C9362C;--p-advanced:#1C1C1C;--p-freeride:#C2410C;--p-off:#7D8691;--p-off-bg:rgba(15,23,42,.66);--p-off-fg:rgba(255,255,255,.76);--p-off-ring:rgba(255,255,255,.28);
+ --p-easy:#2F6FD6;--p-intermediate:#C9362C;--p-advanced:#1C1C1C;--p-freeride:#C2410C;--p-mix:#64748B;--p-off:#7D8691;--p-off-bg:rgba(15,23,42,.66);--p-off-fg:rgba(255,255,255,.76);--p-off-ring:rgba(255,255,255,.28);
  --night:0;--dusk:0;--night-sky:1;--dusk-k:1;
  --side:16px;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
  --ease:cubic-bezier(.2,.7,.2,1);
@@ -45,7 +45,7 @@
 }
 #app[data-night="1"]{
  --case:#141922;--ring:rgba(255,255,255,.62);--stn:#F2F2EF;
- --p-easy:#6A9CF0;--p-intermediate:#E5574C;--p-advanced:#E8E8E4;--p-freeride:#F08C3A;--p-off:#636A73;--p-off-bg:rgba(24,32,46,.82);--p-off-fg:rgba(255,255,255,.70);--p-off-ring:rgba(255,255,255,.20);
+ --p-easy:#6A9CF0;--p-intermediate:#E5574C;--p-advanced:#E8E8E4;--p-freeride:#F08C3A;--p-mix:#A3B0C2;--p-off:#636A73;--p-off-bg:rgba(24,32,46,.82);--p-off-fg:rgba(255,255,255,.70);--p-off-ring:rgba(255,255,255,.20);
 }
 @media (min-width:900px){:root{--side:24px}}
 *{box-sizing:border-box}
@@ -103,6 +103,8 @@ main{position:absolute;inset:0;z-index:1}
 #pHalo{stroke:var(--case);stroke-width:calc(2.8px * var(--k));opacity:.55;transition:opacity .18s ease}
 .pist{stroke-width:calc(1.7px * var(--k));opacity:.78;transition:opacity .18s ease}
 .pist.off{stroke:var(--p-off);stroke-width:calc(1.3px * var(--k));opacity:.5;stroke-dasharray:calc(4px * var(--k)) calc(4px * var(--k));stroke-linecap:butt}
+/* Teilweise offen: neutral, weder Pistenfarbe (offen) noch Grau gestrichelt (zu) */
+.pist.mix{stroke:var(--p-mix);stroke-width:calc(1.7px * var(--k));opacity:.85;stroke-dasharray:calc(12px * var(--k)) calc(5px * var(--k));stroke-linecap:butt}
 [data-z="0"] .pist,[data-z="0"] #pHalo{opacity:0}
 .lg{transition:opacity .18s ease}
 .lg .cs{stroke:var(--case);stroke-width:calc(6.8px * var(--k))}
@@ -128,6 +130,7 @@ main{position:absolute;inset:0;z-index:1}
 .lb.sel>.ll{background:rgba(15,23,42,.9);border-color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.45),0 4px 12px rgba(0,0,0,.35)}
 .lb>.pb{position:absolute;left:0;top:0;transform:translate(-50%,-50%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility 0s .18s;display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:4px;color:#fff;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--ring);white-space:nowrap}
 .lb.on>.pb{opacity:.92;visibility:visible;transition:opacity .18s ease}
+.lb.on>.pb.mix{background:#F1F4F8;color:#1E293B}
 .lb.on>.pb.off{background:var(--p-off-bg);color:var(--p-off-fg);box-shadow:0 0 0 1px var(--p-off-ring);opacity:.84}
 #world.has-sel .lb.on>.pb{opacity:.22}
 /* Webcam-Marker auf der Karte (dezent, öffnet Grossansicht) */
@@ -365,7 +368,8 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .hrs .sub{font-size:11px;font-weight:600;color:rgba(255,255,255,.78);font-variant-numeric:tabular-nums;white-space:nowrap}
 .hrs .sub.warn{color:#FDE68A}.hrs .sub.hi{color:#FCA5A5}
 /* Niederschlagsradar (1 km MeteoSwiss + zoombare LV95-Reliefkarte) */
-.rad-stage{position:relative;width:100%;aspect-ratio:360/230;border-radius:10px;overflow:hidden;background:#111924;border:1px solid rgba(255,255,255,.18);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.rad-stage{position:relative;width:100%;aspect-ratio:360/230;border-radius:10px;overflow:hidden;background:#111924;border:1px solid rgba(255,255,255,.18);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.rad-stage.in{touch-action:none}
 .rad-stage.drag{cursor:grabbing}
 .rad-world{position:absolute;inset:0;transform-origin:0 0;--rk:1}
 .rad-world.anim{transition:transform .26s var(--ease)}
@@ -694,7 +698,7 @@ function index(){
  ITEMS=[];
  const A=D?.lifts?.areas||{};
  for(const k of Object.keys(AREA))for(const g of A[k]?.groups||[])for(const it of g.items||[])
-  ITEMS.push({a:k,g:g.g,n:it.n,s:st(it.s),k:it.k||kindOf(g.g),fr:it.from||"",to:it.to||"",key:k+"|"+norm(it.n),z:it.z});
+  ITEMS.push({a:k,g:g.g,n:it.n,s:st(it.s),k:it.k||kindOf(g.g),fr:it.from||"",to:it.to||"",key:k+"|"+norm(it.n),z:it.z,up:it.up||"",upn:it.upn||""});
 }
 const choose=(c,k)=>c?(c.find(x=>x.k===k)||c[0]):null;
 const geoOf=it=>choose(PANO[it.a]?.lifts?.[it.key],it.k);
@@ -729,13 +733,27 @@ function mapReady(){
  if(PANO[cur]&&(base.classList.contains("ok")||baseN.classList.contains("ok")))ls("jf-map","1");
  if(!warmed){warmed=true;idle(warm)}
 }
+// Beim ersten Besuch lädt die Karte, bevor der Service Worker übernimmt: danach nachreichen, damit sie offline da ist
+async function keepOffline(){
+ if(!navigator.serviceWorker?.controller||!window.caches)return;
+ const dir=new URL("assets/",location.href).href,urls=new Set(performance.getEntriesByType("resource").map(e=>e.name).filter(u=>u.startsWith(dir)));
+ await Promise.all([...urls].map(async u=>{if(!await caches.match(u))await fetch(u).catch(()=>{})}));
+ // Karten früherer Versionen erst aufräumen, wenn die aktuelle Fassung gespeichert ist
+ for(const k of await caches.keys()){
+  const c=await caches.open(k);
+  for(const q of await c.keys()){const m=q.url.match(/\/pano-[^/]+\.(webp|json)\?v=(\d+)$/);if(!m)continue;const v=m[1]==="json"?PANO_V:MAP_V;if(m[2]!==v&&await c.match(q.url.replace(/v=\d+$/,"v="+v)))await c.delete(q)}
+ }
+}
 // Erst wenn die Karte steht: Webcam-Vorschau, übrige Gebiete, dann das andere Tag-/Nachtbild
-function warm(){
- if(navigator.connection?.saveData)return;
- warmCams();
+async function warm(){
+ const save=navigator.connection?.saveData;
+ if(!save)warmCams();
+ await keepOffline().catch(()=>{});
+ if(save)return;
  const dark=dayPhase().night>.5;
  for(const k of Object.keys(AREA))if(k!==cur){loadPano(k,true);new Image().src=mapImgSrc(k,dark)}
  new Image().src=mapImgSrc(cur,!dark);
+ setTimeout(()=>keepOffline().catch(()=>{}),15000);
 }
 function loadPano(a,bg){
  if(!bg){$("vmap").classList.add("loading");syncBase()}
@@ -744,7 +762,9 @@ function loadPano(a,bg){
   fetch(`assets/pano-${a}.json?v=${PANO_V}`).then(r=>r.ok?r.json():null).catch(()=>null).then(g=>{
    PANO_LOADING[a]=false;
    if(g)PANO[a]=g;
-   if(a===cur){buildMap();const f=fit();setT(f.s,f.tx,f.ty,false);settle();mapReady()}
+   if(a!==cur)return;
+   if(g){buildMap();const f=fit();setT(f.s,f.tx,f.ty,false);settle()}
+   mapReady();
   });
  }
  if(!bg)mapReady();
@@ -760,19 +780,24 @@ function runs(pts,want){
  }
  return d;
 }
-function pisteIndex(){
- const out={};
+// Status je Pistennummer und Schwierigkeit: "o", "c" oder "m" (Abschnitte mit gleicher Nummer teils offen, teils zu)
+function pisteIndex(segs){
+ const by={},geo={};
+ for(const q of segs)if(q.r)(geo[String(q.r).toLowerCase()]??=new Set()).add(q.d||"intermediate");
  for(const x of areaD().sections?.Pisten||[]){
-  let m=String(x.n).match(/^\s*(\d+[a-z]?)\s+(.+)$/i),r;
-  if(m)r=m[1];else if((m=String(x.n).match(/^(.*?)[,\s]+Nr\.?\s*(\d+[a-z]?)\s*$/i)))r=m[2];else continue;
-  r=r.toLowerCase();const s=st(x.s);
-  if(out[r]!=="o"&&(s==="o"||!out[r]))out[r]=s;
+  const m=String(x.n).match(/^\s*(\d+[a-z]?)\s+.+$/i)||String(x.n).match(/[,\s]+Nr\.?\s*(\d+[a-z]?)\s*$/i);
+  if(m)(by[m[1].toLowerCase()]??=[]).push(x);
  }
- return out;
+ return(r,d)=>{
+  const all=by[r];if(!all)return"c";
+  // Nach Schwierigkeit trennen nur, wenn die Karte jede davon kennt; sonst ginge ein geschlossener Abschnitt unter
+  const own=all.some(x=>x.d===d)&&all.every(x=>!x.d||geo[r]?.has(x.d))?all.filter(x=>!x.d||x.d===d):all,n=own.filter(x=>st(x.s)==="o").length;
+  return n===own.length?"o":n?"m":"c";
+ };
 }
 const CTX=document.createElement("canvas").getContext("2d");
 const tw=(t,f)=>{CTX.font=f;return CTX.measureText(t).width};
-let LABS=[],PSTAT={};
+let LABS=[];
 function midOf(pts){
  let L=0;for(let j=1;j<pts.length;j++)L+=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1]);
  let h=L/2;
@@ -785,21 +810,22 @@ function buildMap(){
  ov.setAttribute("viewBox",`0 0 ${W} ${H}`);
  LABS=[];
  if(!p){ov.innerHTML="";labs.innerHTML="";return}
- PSTAT=pisteIndex();
- let halo="",offPath="";const byD={},badges={};
+ const pstat=pisteIndex(p.pistes||[]);
+ let halo="",offPath="",mixPath="";const byD={},badges={};
  (p.pistes||[]).forEach(q=>{
   const d=runs(q.p,1);if(!d)return;
-  const r=String(q.r||"").toLowerCase(),open=!!(r&&PSTAT[r]==="o"),diff=q.d||"intermediate";
-  if(open){halo+=d;byD[diff]=(byD[diff]||"")+d}else offPath+=d;
+  const r=String(q.r||"").toLowerCase(),diff=q.d||"intermediate",s=r?pstat(r,diff):"c",open=s==="o",mix=s==="m";
+  if(mix)mixPath+=d;else if(open){halo+=d;byD[diff]=(byD[diff]||"")+d}else offPath+=d;
   if(q.r){
    const vis=q.p.filter(x=>x[2]);
    if(vis.length>=2){
-    const m=midOf(vis),key=r+(open?"|"+diff:"");
-    if(!badges[key]||m[2]>badges[key].len)badges[key]={r:q.r,d:diff,open,x:m[0],y:m[1],len:m[2]};
+    const m=midOf(vis),key=r+s+(open?diff:"");
+    if(!badges[key]||m[2]>badges[key].len)badges[key]={r:q.r,d:diff,open,mix,x:m[0],y:m[1],len:m[2]};
    }
   }
  });
  let svg=offPath?`<path class="pist off" d="${offPath}"/>`:"";
+ if(mixPath)svg+=`<path class="pist mix" d="${mixPath}"/>`;
  if(halo)svg+=`<path id="pHalo" d="${halo}"/>`;
  for(const diff in byD)svg+=`<path class="pist" d="${byD[diff]}" style="stroke:${PL(diff)}"/>`;
  let lifts="",lhits="";
@@ -832,8 +858,9 @@ function buildMap(){
  ov.innerHTML=svg+`<g id="gL">${lifts}</g><g>${lhits}</g>`;
  // Pistennummern: nur Nummern (offen in Schwierigkeitsfarbe, zu in Grau), nicht klickbar
  Object.values(badges).forEach((b,j)=>{
-  LABS.push({kind:"p",i:j,x:b.x,y:b.y,len:(b.open?1e6:0)+b.len,w:Math.max(20,String(b.r).length*6.5+10),h:19,
-   html:`<span class="pb${b.open?"":" off"}" aria-hidden="true"${b.open?` style="background:${PC[b.d]||PC.intermediate}"`:""}>${esc(b.r)}</span>`});
+  const tx=b.mix?`${b.r} teilweise`:String(b.r);
+  LABS.push({kind:"p",i:j,x:b.x,y:b.y,len:(b.open||b.mix?1e6:0)+b.len,w:Math.max(20,tx.length*(b.mix?5.8:6.5)+10),h:19,
+   html:`<span class="pb${b.open?"":b.mix?" mix":" off"}" aria-hidden="true"${b.open?` style="background:${PC[b.d]||PC.intermediate}"`:""}>${esc(tx)}</span>`});
  });
  // Webcam-Marker aus den realen Koordinaten in pano-*.json
  const CAM_IC=ico('<path d="M16 13l4.5 3a.4.4 0 0 0 .6-.3V8.3a.4.4 0 0 0-.6-.3L16 11M4 7h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/>',13,1.8);
@@ -1077,10 +1104,11 @@ function renderSheet(){
    (x.ta!=null?`<div class="w2"><span>Lufttemperatur</span><b>${deg(x.ta)}</b></div>`:"")+`</div>`+
    `<p class="foot">Messung: ${esc(timeTxt(Date.parse(x.time)))} · SLF (CC BY 4.0)</p>`;
  }else if(sheetMode==="detail"&&sel&&ITEMS[sel.i]){
-  const it=ITEMS[sel.i],lo=a.lifts,hStr=it.fr&&it.to?`${it.fr}–${it.to}`:it.to?`bis ${it.to}`:"";
+  const it=ITEMS[sel.i],lo=a.lifts,end=it.to&&it.up||it.to,hStr=it.fr&&end?`${it.fr}–${end}`:end?`bis ${end}`:"";
   sheet.innerHTML=sheetHead(esc(it.g),esc(it.n))+
    `<div class="pills"><span class="pill st">${mk(it.s)}${WORD[it.s]}</span>${hStr&&(it.s==="o"||it.z)?`<span class="pill num">${esc(hStr)}</span>`:""}</div>`+
    `<div class="tiles"><div><span>Typ</span><b>${esc(KIND[it.k]||it.g)}</b></div><div><span>Betriebszeiten</span><b>${hStr?esc(hStr):"–"}</b></div>`+
+   (it.up?`<div class="w2"><span>${it.to?"Letzte Talfahrt":"Letzte Bergfahrt für Skifahrer"}</span><b>${esc(it.to||it.upn||it.up)}</b></div>`:"")+
    `<div class="w2"><span>${esc(AREA[cur])}</span><b>${lo?`${esc(lo[0])}/${esc(lo[1])} Anlagen offen`:"–"}</b></div></div>`+
    `<p class="foot">${footTxt()}</p>`;
  }else{
@@ -1093,7 +1121,7 @@ function renderSheet(){
    `<div><b>${esc(a.snow??"–")}<small> cm</small></b><span>Schnee Berg${a.newsnow?` · +${esc(a.newsnow)} cm neu`:""}${qual?` · ${esc(qual)}`:""}</span></div><div><b>${avBadge(a.aval)}</b><span>${a.aval?`Stufe ${esc(a.aval)}/5 · SLF`:`Lawinengefahr`}</span></div></div>`+
    (a.info?`<p class="note">${esc(a.info)}</p>`:"")+
    groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>{
-    const hr=hrTag(it.s,it.fr,it.to,it.z),body=`${mk(it.s)}<span class="${it.s==="c"?"c":""}">${esc(it.n)}</span>${hr}`;
+    const hr=hrTag(it.s,it.fr,it.to,it.z,it.up),body=`${mk(it.s)}<span class="${it.s==="c"?"c":""}">${esc(it.n)}</span>${hr}`;
     return `<li>${geoOf(it)?`<button type="button" data-li="${i}" aria-label="${esc(it.n)}: ${WORD[it.s]}, auf Karte zeigen">${body}</button>`:`<span class="row" aria-label="${esc(it.n)}: ${WORD[it.s]}">${body}</span>`}</li>`}).join("")}</ul></div>`).join("")+
    secs.map(([sn,list])=>`<details class="sec"><summary>${esc(sn)} <span>${list.filter(x=>x.s==="o").length}/${list.length} offen</span></summary><ul class="ls">${list.slice().sort((x,y)=>ord[st(x.s)]-ord[st(y.s)]).map(x=>`<li><span class="row">${mk(x.s)}<span class="${st(x.s)==="c"?"c":""}">${esc(x.n)}</span></span></li>`).join("")}</ul></details>`).join("")+
    `<p class="foot">${footTxt()}. Schnee: SLF (CC BY 4.0). Karte: © OpenStreetMap-Mitwirkende (ODbL), ESA WorldCover (CC BY 4.0). <a href="${cur==="ad"?"https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten":"https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/"}" rel="noopener">Offizieller Pistenbericht</a></p>`;
@@ -1115,8 +1143,12 @@ function resortHours(k){
  const soon=left>0&&left<=30;
  return{fr,to,soon,left,txt:fr&&to?`${fr}–${to}`:to?`bis ${to}`:`ab ${fr}`};
 }
-function hrTag(s,fr,to,z){
- if((s!=="o"&&!z)||!to)return"";
+function hrTag(s,fr,to,z,up){
+ if(s!=="o"&&!z)return"";
+ const past=up&&nowMin()>=toMin(up);
+ if(!to)return up?`<span class="hr">${past?"Letzte Bergfahrt war":"Bergfahrt bis"} ${esc(up)}</span>`:"";
+ if(past&&nowMin()<toMin(to))return `<span class="hr soon">nur Talfahrt bis ${esc(to)}</span>`;
+ if(up)to=up;
  const left=toMin(to)-nowMin();
  if(!z&&left>0&&left<=30)return `<span class="hr soon">noch ${left} min</span>`;
  return `<span class="hr">${fr?`${esc(fr)}–${esc(to)}`:`bis ${esc(to)}`}</span>`;
@@ -1672,6 +1704,7 @@ function radApply(s,tx,ty,anim){
  wld.classList.toggle("anim",!!anim);
  wld.style.setProperty("--rk",(1/s).toFixed(4));
  wld.style.transform=`translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${s.toFixed(4)})`;
+ stg.classList.toggle("in",s>1.01);
  stg.classList.toggle("zoomed",s>=1.9);
  stg.querySelectorAll("[data-radv]").forEach(b=>b.setAttribute("aria-pressed",(b.dataset.radv==="ch"?s<1.5:s>=1.5)?"true":"false"));
 }
@@ -1705,6 +1738,8 @@ function radBind(){
   if(g.n>1&&rad.g0.dist>0){const s2=Math.min(Math.max(rad.g0.s*g.dist/rad.g0.dist,1),4.8),k=s2/rad.g0.s,mx=g.mx-r.left,my=g.my-r.top,g0x=rad.g0.mx-r.left,g0y=rad.g0.my-r.top;radApply(s2,mx-(g0x-rad.g0.tx)*k,my-(g0y-rad.g0.ty)*k,false)}
   else radApply(rad.g0.s,rad.g0.tx+(g.mx-rad.g0.mx),rad.g0.ty+(g.my-rad.g0.my),false);
  });
+ // Ein Finger scrollt die Seite, solange nicht hineingezoomt ist; zwei Finger zoomen immer das Radar
+ stg.addEventListener("touchmove",e=>{if(e.cancelable&&(e.touches.length>1||rad.s>1.01))e.preventDefault()},{passive:false});
  stg.addEventListener("wheel",e=>{
   e.preventDefault();const r=stg.getBoundingClientRect();
   radZoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-e.deltaY*(e.ctrlKey?.01:.0018)),false);
@@ -2184,23 +2219,25 @@ function overlay(a,v,base){
 }
 // Nach Betriebsschluss zu; frühmorgens auch, solange der Status noch von gestern ist
 function isOut(fr,to,today){
- const n=nowMin(),a=toMin(fr)||0,b=toMin(to);
+ const n=nowMin(),a=toMin(fr)||540,b=toMin(to);
  if(isNaN(b))return false;
  return b<=a?n>=b&&n<a&&!today:n>=b||(n<a&&!today);
 }
-function applyHours(a,today){
+// Ohne bekannte Zeit: Ski- und Sessellifte sowie Pisten gelten als zu, sobald es dunkel ist, und morgens bis 9 Uhr, solange der Status von gestern ist
+const isDark=(k,today)=>{const [lon,lat]=CENTERS[k],am=nowMin()<720;return am&&today?false:am&&nowMin()<540||sunAlt(Date.now(),lon,lat)<-1};
+function applyHours(k,a,today){
  const h=a.hours||[];let cut=0;
  for(const g of a.groups||[])for(const x of g.items||[]){
   if(st(x.s)==="c")continue;
-  // Sessel- und Skilifte ohne eigene Zeit schliessen mit dem Gebiet; Bahnen ohne Zeit bleiben, wie gemeldet
-  const own=x.to?[x.from,x.to]:x.k==="chair"||x.k==="drag"?h:[];
-  if(!isOut(own[0],own[1],today))continue;
+  // Zu ab der letzten Bergfahrt. Sessel- und Skilifte ohne eigene Zeit schliessen mit dem Gebiet; Bahnen ohne Zeit bleiben, wie gemeldet
+  const end=x.up||x.to,ski=x.k==="chair"||x.k==="drag";
+  if(!(end?isOut(x.from,end,today):ski&&(h[1]?isOut(h[0],h[1],today):isDark(k,today))))continue;
   if(x.s==="o")cut++;
   x.s="c";x.z=1;
  }
  if(a.lifts)a.lifts=[Math.max(0,a.lifts[0]-cut),a.lifts[1]];
  const e=toMin(h[1])+60;
- if(e<1440&&isOut(h[0],`${Math.floor(e/60)}:${e%60}`,today)){
+ if(h[1]?e<1440&&isOut(h[0],`${Math.floor(e/60)}:${e%60}`,today):isDark(k,today)){
   for(const x of a.sections?.Pisten||[])x.s="c";
   if(a.km)a.km=[0,a.km[1]];
  }
@@ -2213,13 +2250,13 @@ function derive(){
   const v=LIVE?.[k];
   if(k!=="ad"&&overlay(a,v,base))L.live[k]=new Date(v.t).toISOString();
   const t=Date.parse(k==="ad"?L.ad_ts||R.fetched:a.stamp),[d,hr]=t?zh(t):["",0];
-  applyHours(a,d===day&&(k!=="ad"||hr>=6));
+  applyHours(k,a,d===day&&hr>=6); // nachts gestempelter Status gilt noch als gestrig
  }
  D={...R,lifts:L};
  const was=sig;sig=R.fetched+JSON.stringify(L.areas);
  return sig!==was;
 }
-const refresh=()=>{if(!R)return;if(derive())render();else chips()};
+const refresh=()=>{if(started&&!PANO[cur])loadPano(cur);if(!R)return;if(derive())render();else chips()};
 async function loadLive(){
  try{
   const r=await fetch(JF_API,{signal:AbortSignal.timeout(8000)});
@@ -2255,7 +2292,10 @@ load();loadLive();
 setInterval(()=>{if(document.visibilityState==="visible"){load();loadLive()}else chips()},180000);
 setInterval(()=>{if(document.visibilityState==="visible"){applyAtmo();refresh()}},60000);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){load();loadLive();applyAtmo()}else{stopSky();stopMapWx()}});
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.addEventListener("controllerchange",()=>keepOffline().catch(()=>{}));
+ navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
 }
 </script>
 </body>
