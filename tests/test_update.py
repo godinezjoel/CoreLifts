@@ -347,6 +347,59 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(got["snow"], [prev["snow"][1], fresh_a])
         self.assertEqual(got["manual"], prev["manual"])
 
+    def test_slf_drops_stations_dead_for_days(self):
+        now = dt.datetime(2026, 12, 16, 13, 0, tzinfo=dt.timezone.utc)
+        dead, recent = ({"code": c, "elev": 1, "time": t} for c, t in (("X", "2026-12-12T12:00:00Z"), ("Y", "2026-12-15T12:00:00Z")))
+        self.assertEqual(update._keep_missing([], [dead, recent], now), [recent])
+
+    def test_incomplete_area_keeps_last_complete_state(self):
+        now = dt.datetime(2026, 12, 16, 13, 0, tzinfo=dt.timezone.utc)
+
+        def area(lifts, pistes):
+            return {"groups": [{"g": "x", "items": [{"n": str(i)} for i in range(lifts)]}], "sections": {"Pisten": [{"n": str(i)} for i in range(pistes)]}}
+
+        prev = {"ts": "2026-12-16T12:45:00+00:00", "areas": {"gw": area(20, 50), "fi": area(10, 30), "mu": area(17, 27)}}
+        new = {"areas": {"gw": {"groups": [], "sections": {}}, "fi": area(9, 30)}}
+        update.keep_complete(new, prev, ["gw", "fi", "mu"], now)
+        self.assertEqual(new["areas"]["gw"], {**prev["areas"]["gw"], "chk": prev["ts"]})
+        self.assertEqual(new["areas"]["mu"]["chk"], prev["ts"])
+        self.assertEqual(new["areas"]["fi"], area(9, 30))
+        # chk bleibt beim ersten vollständigen Stand; nach 24 h gilt der neue Feed
+        again = {"areas": {"gw": area(0, 0)}}
+        update.keep_complete(again, {"ts": "2026-12-17T11:00:00+00:00", "areas": new["areas"]}, ["gw"], now + dt.timedelta(hours=23))
+        self.assertEqual(again["areas"]["gw"]["chk"], prev["ts"])
+        late = {"areas": {"gw": area(0, 0)}}
+        update.keep_complete(late, {"ts": "2026-12-17T13:00:00+00:00", "areas": new["areas"]}, ["gw"], now + dt.timedelta(hours=25))
+        self.assertEqual(late["areas"]["gw"], area(0, 0))
+
+    def test_failed_resort_fetch_does_not_bypass_guard(self):
+        import json
+        import os
+        import tempfile
+        full = {"groups": [{"g": "x", "items": [{"n": str(i), "s": "o"} for i in range(20)]}], "sections": {"Pisten": [{"n": str(i), "s": "o"} for i in range(60)]}}
+        part = {"groups": [{"g": "x", "items": [{"n": str(i), "s": "o"} for i in range(16)]}], "sections": {}}
+        ts = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        with tempfile.TemporaryDirectory() as d:
+            prev, out = os.path.join(d, "prev.json"), os.path.join(d, "out.json")
+            with open(prev, "w", encoding="utf-8") as f:
+                json.dump({"fetched": ts, "lifts": {"ts": ts, "ad_ts": ts, "areas": {"ad": full, "gw": full}}}, f)
+            with patch.dict(os.environ), patch.object(update, "PREV", prev), patch.object(update, "OUT", out), patch.object(update, "parse_adelboden", return_value=part), \
+                    patch.object(update, "parse_resort", side_effect=ValueError("leer")), patch.object(update, "get", return_value=Mock(text="", json=lambda: {})), \
+                    patch.object(update, "parse_meteoswiss", side_effect=ValueError("test")), patch.object(update, "parse_radar", side_effect=ValueError("test")):
+                os.environ.pop("GITHUB_OUTPUT", None)
+                update.main()
+            with open(out, encoding="utf-8") as f:
+                got = json.load(f)["lifts"]
+        self.assertFalse(got["ok"])
+        self.assertEqual(len(got["areas"]["ad"]["sections"]["Pisten"]), 60)
+        self.assertEqual(got["areas"]["ad"]["chk"], ts)
+
+    def test_bulletin_end_uses_our_regions(self):
+        b = [{"regions": [{"regionID": "CH-1242"}], "validTime": {"endTime": "2026-12-17T16:00:00Z"}},
+             {"regions": [{"regionID": "CH-9999"}], "validTime": {"endTime": "2026-12-20T16:00:00Z"}}, {}]
+        self.assertEqual(update.bulletin_end({"bulletins": b}), "2026-12-17T16:00:00Z")
+        self.assertIsNone(update.bulletin_end({"bulletins": []}))
+
     def test_get_does_not_retry_404(self):
         resp = Mock(status_code=404)
         resp.raise_for_status.side_effect = requests.HTTPError("404", response=resp)

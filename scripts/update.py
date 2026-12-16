@@ -536,6 +536,16 @@ def bulletin_next(data):
     return min(ts, key=_ts) if ts else None
 
 
+def bulletin_end(data):
+    """Ende der Gültigkeit (ISO) der Bulletins unserer Regionen oder None."""
+    ours = set(SLF_REGIONS.values())
+    ts = [
+        b["validTime"]["endTime"] for b in data.get("bulletins") or []
+        if any(x.get("regionID") in ours for x in b.get("regions") or []) and _ts((b.get("validTime") or {}).get("endTime"))
+    ]
+    return max(ts, key=_ts) if ts else None
+
+
 def aval_due(prev, now):
     """Bulletin neu holen: sobald das nächste angekündigt war, sonst alle 2 h (ausserordentliche Ausgaben)."""
     nxt = _ts(prev.get("next"))
@@ -559,10 +569,11 @@ def _fetch_station(path):
         return None
 
 
-def _keep_missing(new, old):
-    """Stationen, deren Abruf scheiterte, behalten ihren letzten Wert (mit alter Messzeit)."""
+def _keep_missing(new, old, now):
+    """Stationen, deren Abruf scheiterte, behalten bis zu 3 Tage ihren letzten Wert (mit alter Messzeit)."""
     have = {s["code"] for s in new}
-    return sorted(new + [s for s in old or [] if s["code"] not in have], key=lambda s: -s["elev"])
+    kept = [s for s in old or [] if s["code"] not in have and fresh(s.get("time"), now, days=3)]
+    return sorted(new + kept, key=lambda s: -s["elev"])
 
 
 def slf_auto_due(prev, now):
@@ -590,11 +601,11 @@ def parse_slf(prev=None, now=None):
     out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual")}
     if slf_auto_due(prev, now):
         snow, wind = parse_slf_auto()
-        out["snow"], out["wind"] = _keep_missing(snow, out["snow"]), _keep_missing(wind, out["wind"])
+        out["snow"], out["wind"] = _keep_missing(snow, out["snow"], now), _keep_missing(wind, out["wind"], now)
     else:
         log("SLF auto reuse")
     if slf_manual_due(prev, now):
-        out["manual"] = _keep_missing(parse_slf_manual(), out["manual"])
+        out["manual"] = _keep_missing(parse_slf_manual(), out["manual"], now)
     else:
         log("SLF manual reuse")
     return out
@@ -1151,6 +1162,22 @@ def parse_meteoswiss(now):
     return {"src": "MeteoSwiss", "run": run, "t0": t0.strftime("%Y-%m-%dT%H:%M:%SZ"), "st": st}
 
 
+def keep_complete(new, prev, keys, now):
+    """Fehlen einem Gebiet plötzlich Anlagen oder Pisten, gilt bis zu 24 h der letzte vollständige Stand (chk = dessen Abrufzeit)."""
+    def size(a):
+        return sum(len(g.get("items") or []) for g in a.get("groups") or []), len((a.get("sections") or {}).get("Pisten") or [])
+
+    areas, old_areas = new.setdefault("areas", {}), (prev or {}).get("areas") or {}
+    for k in keys:
+        old = old_areas.get(k)
+        if not old:
+            continue
+        chk = old.get("chk") or prev.get("ad_ts" if k == "ad" else "ts")
+        if any(n < o / 2 for n, o in zip(size(areas.get(k) or {}), size(old))) and fresh(chk, now, hours=24):
+            log("unvollständig, behalte letzten Stand:", k, size(areas.get(k) or {}), "statt", size(old))
+            areas[k] = {**old, "chk": chk}
+
+
 def _payload(d):
     """Inhalt ohne reine Abrufzeiten (die allein lösen keinen Deploy aus)."""
     p = {k: v for k, v in d.items() if k != "fetched"}
@@ -1171,14 +1198,17 @@ def main():
 
     try:
         out["lifts"] = parse_resort(get(RESORT_URL).json())
+        keep_complete(out["lifts"], prev.get("lifts"), AREA_MAP.values(), now)
         out["lifts"]["ok"] = True
         out["lifts"]["ts"] = out["fetched"]
     except Exception as e:
         log("RESORT FAIL", repr(e))
-        out["lifts"] = {**prev.get("lifts", {}), "ok": False}
+        old = prev.get("lifts") or {}
+        out["lifts"] = {**old, "areas": dict(old.get("areas") or {}), "ok": False}  # Kopie: prev bleibt zum Vergleich unverändert
 
     try:
         out["lifts"].setdefault("areas", {})["ad"] = parse_adelboden(get(AD_URL).text)
+        keep_complete(out["lifts"], prev.get("lifts"), ["ad"], now)
         out["lifts"]["ad_ok"] = True
         out["lifts"]["ad_ts"] = out["fetched"]
     except Exception as e:
@@ -1219,14 +1249,16 @@ def main():
     else:
         try:
             bul = get(SLF_BULLETIN_URL).json()
-            out["aval"] = {"ts": now.isoformat(timespec="seconds"), "next": bulletin_next(bul), "levels": parse_avalanche(bul)}
+            out["aval"] = {"ts": now.isoformat(timespec="seconds"), "next": bulletin_next(bul), "end": bulletin_end(bul), "levels": parse_avalanche(bul)}
         except Exception as e:
             log("AVAL FAIL", repr(e))
             if pa.get("levels"):
                 out["aval"] = pa
-    for k, lvl in ((out.get("aval") or {}).get("levels") or {}).items():
+    av = out.get("aval") or {}
+    for k, lvl in (av.get("levels") or {}).items():
         if k in (out["lifts"].get("areas") or {}):
-            out["lifts"]["areas"][k]["aval"] = lvl
+            # Abgelaufene Stufe (z. B. nach Saisonende) nicht weiter anzeigen
+            out["lifts"]["areas"][k]["aval"] = None if _ts(av.get("end")) and not fresh(av["end"], now, hours=12) else lvl
 
     # Adelboden: Schneehöhe (Berg) aus höchster SLF-Station (z. B. Engstligenalp) ergänzen
     ad_area = (out["lifts"].get("areas") or {}).get("ad")

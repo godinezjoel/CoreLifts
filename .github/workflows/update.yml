@@ -39,6 +39,8 @@ jobs:
           PREV_JSON: prev.json
         run: |
           python -m unittest discover -s tests
+          # App-Tests nur bei Codeänderungen, damit sie nie eine Datenaktualisierung aufhalten
+          if [ "$GITHUB_EVENT_NAME" = push ]; then node --test tests/app.test.mjs; fi
           mkdir -p site
           cp -r index.html manifest.json sw.js assets site/
           python scripts/update.py site/data.json
