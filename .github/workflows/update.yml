@@ -2,7 +2,8 @@ name: Daten holen und deployen
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    # GitHub startet Zeitpläne nur unzuverlässig; nachts (21-5 Uhr) bleibt der Job aus
+    - cron: "7,22,37,52 4-20 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -41,16 +42,16 @@ jobs:
           mkdir -p site
           cp -r index.html manifest.json sw.js assets site/
           python scripts/update.py site/data.json
-      - if: ${{ steps.build.outputs.changed == 'true' || github.event_name != 'schedule' }}
+      - if: ${{ steps.build.outputs.changed == 'true' || github.event_name == 'push' }}
         uses: actions/configure-pages@v5
-      - if: ${{ steps.build.outputs.changed == 'true' || github.event_name != 'schedule' }}
+      - if: ${{ steps.build.outputs.changed == 'true' || github.event_name == 'push' }}
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
     needs: build
-    if: ${{ needs.build.outputs.changed == 'true' || github.event_name != 'schedule' }}
+    if: ${{ needs.build.outputs.changed == 'true' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
