@@ -13,28 +13,29 @@ Read this before editing anything. This app is intentionally small, fast, and ze
 ## 2. Data Pipeline Rules (`scripts/update.py` & `.github/workflows/update.yml`)
 
 - **Never wipe good cached data:** Every upstream parser (`lifts`, `slf`, `weather`) must raise an error if it gets empty or structurally broken data, so `main()` preserves the previous `prev.json` snapshot and sets `"ok": false`.
-- **Server-side fetching, one exception:** The browser may fetch the Jungfrau lift feed directly (`loadLive()`: on open and every 3 min while visible, no retries). It only overlays status, counts and km onto `data.json` by lift/piste `id`; if fewer than 80 % of the ids match, `data.json` wins. Never fetch other lift, snow, or weather APIs from the browser. Webcam images also load from external hosts.
+- **Server-side fetching, one exception:** The browser may fetch the Jungfrau lift feed directly (`loadLive()`: on open and every 3 min while visible, no retries). It only overlays status, km and the last-change time onto `data.json` by lift/piste `id`; if fewer than 80 % of the ids match, `data.json` wins. Never fetch other lift, snow, or weather APIs from the browser. Webcam images also load from external hosts.
 - **Respect bandwidth & rate limits:**
   - MeteoSwiss CSVs are ~33 MB each. Use HTTP byte-range requests (with streaming fallback) and reuse recent runs instead of downloading 130+ MB every hour.
   - Fetch each source only when it is due: lifts and new radar frames every run, automatic SLF stations every 30 min, manual SLF stations in the morning only, weather every 3 h, the avalanche bulletin at its `nextUpdate` (else every 2 h), season dates daily.
   - Skip deploying GitHub Pages when the data payload (excluding pure fetch times, see `_payload`) has not changed.
 - **No undocumented schema guessing:** Verify live API/feed shapes before changing parsers, and keep fixture/unit tests in `tests/` covering edge cases.
-- **Keep `SAVE_PDF` / debug dumps before parsing** so failures still produce artifacts.
 
 ## 3. Frontend & UX Rules (`index.html` & `DESIGN.md`)
 
-- **Follow `DESIGN.md`:** Light-mode monochrome palette, single accent (`#0b66c3`), one system font, restrained radii (`4/6/10px`), no emojis (authored SVG icons only), no uppercase eyebrows, phone-first responsive grid.
+- **Follow `DESIGN.md`:** Dark glass surfaces over a day/night sky, single accent (`#7DD3FC`), one system font, restrained radii, no emojis (authored SVG icons only), no uppercase eyebrows, phone-first responsive grid.
 - **Operating hours win over the feed:** Upstream keeps reporting lifts as open after closing time. `applyHours()` shows them closed after their closing time, and before opening while the status is still from the previous day. Keep lift times per area (`stamp` = last upstream change, `ts`/`ad_ts` = last check).
 - **Lift status comes first:** Full-screen map is the home screen; the lift summary chip (`x/y Lifte offen`) sits directly under the resort picker and opens the full lift list (bottom sheet on phones, right panel on desktop). Weather and Webcams are separate tabs in the floating glass nav. Keep the map clean without a legend, and keep lift labels pinned to fixed map coordinates so they don't jump when panning.
-- **Color & accessibility (WCAG AA in light and dark mode):**
+- **Color & accessibility (WCAG AA by day and by night):**
   - **Red is reserved for intermediate pistes.** Closed lifts must be **grey / dashed**, never solid red.
   - **Never rely on color alone** for open/closed/prep status — always pair with a symbol (`✓` / `✕` / `◐`) or text label.
-  - **Glove-friendly targets:** Interactive rows and buttons must be at least **44 px** tall.
+  - **Glove-friendly targets:** Interactive rows and buttons must be at least **44 px** tall (small visible buttons get an invisible `::after` hit area).
   - **Valid semantics:** Put `<button>` inside `<li>` (never `<li role="button">` directly inside `<ul>`). Wrap page content in `<main>`. Always give icon/image links accessible names (`aria-label`).
   - **Dark-mode contrast:** Verify text contrast ≥ 4.5:1 (e.g., use `#f87171` rather than `#dc2626` for red text on dark backgrounds).
 - **Map gestures & 60fps smoothness:**
   - Never call `setPointerCapture` in `pointerdown` — defer until drag exceeds 6 px so clicks/taps still reach lift targets.
-  - Attach `pointerup` and `pointercancel` to `window` (not `svg`), ignore non-left mouse clicks (`e.button > 0`), and guard handlers with `if (!VB) return;`.
+  - Attach `pointerup` and `pointercancel` to `window` (not `svg`), ignore non-left mouse clicks (`e.button > 0`), and guard handlers with `if (!PANO[cur]) return;`.
+  - **Battery:** The sky is still on the map; only rain and snow move there (30 fps). It moves in the weather tab (about 15 fps, rain and snow 30 fps), and everything stops behind the webcam viewer.
+  - **Labels:** They live in `#labs`, outside the scaled `#world`, so text stays sharp. Which labels show depends only on the zoom level, never on the visible section, so nothing pops in or out while panning.
   - Do not rebuild the entire `svg.innerHTML` just to highlight/unhighlight a selected lift when toggling attributes/classes suffices.
 - **Offline & mobile reception:**
   - Use `fetch("data.json", { cache: "no-cache" })` (ETag/304) every 3–5 min, never `cache: "no-store"` with `?t=Date.now()` every 60 s.
@@ -46,5 +47,5 @@ Read this before editing anything. This app is intentionally small, fast, and ze
 ## 4. Verification Before Finishing
 
 - Run `python3 -m unittest discover -s tests -v` — all tests must pass using only stdlib + `requirements.txt`.
-- Verify `<script>` syntax in `index.html` with `node`.
+- Run `node --test tests/app.test.mjs` (Node built-ins only, no npm packages). It reads functions straight from `index.html` and `sw.js`; extend it when you change status, piste, closing-time or caching logic.
 - Keep diffs small and focused; delete dead code and unused JSON/CSS fields instead of leaving them behind.
