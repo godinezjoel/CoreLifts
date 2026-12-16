@@ -117,6 +117,7 @@ TRACK_SEC = {
     "TOBOGGANING_COMBINED": "Schlittelwege",
     "FUN": "Parks",
 }
+TRACK_DIFF = {"PISTE_EASY": "easy", "PISTE_MEDIUM": "intermediate", "PISTE_HARD": "advanced"}
 QUALITY_DE = {
     "POWDER": "Pulver",
     "HARD": "Hart",
@@ -165,30 +166,106 @@ def fresh(ts, now, **age):
     return t is not None and now - t < dt.timedelta(**age)
 
 
-def _extract_hours(text, today=None):
-    """Extrahiert Öffnungs- und Schliesszeit (HH:MM, HH:MM) aus Betriebszeiten-Text."""
-    if not text:
+MONTHS = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"]
+_MON = "(" + "|".join(MONTHS) + ")"
+_DATE = r"(\d{1,2}\.\d{1,2}\.\d{4})"
+_TIME = r"(?<![\d.:])(\d{1,2})[:.](\d{2})(?!\.?\d)"
+_RANGE = re.compile(_TIME + r"\s*[-–]\s*" + _TIME)
+_CHANGE = re.compile(r"\s*(?:Uhr|hr)?\s*[/,;|]?\s*ab\s+" + _DATE + r"\s*:?\s*(?:bis\s+)?(?:" + _TIME + r"\s*[-–]\s*)?" + _TIME, re.I)
+
+
+def _date(s):
+    try:
+        return dt.datetime.strptime(s, "%d.%m.%Y").date()
+    except ValueError:
+        return None
+
+
+def _hm(h, m):
+    return f"{int(h):02d}:{m}"
+
+
+def _numeric_dates(text):
+    """Schreibt «7. Dezember 2026» als 7.12.2026; fehlt beim Beginn das Jahr, folgt es aus dem Ende."""
+    num = lambda name: MONTHS.index(name.lower()) + 1
+
+    def both(m):
+        m0, m1, y1 = num(m.group(2)), num(m.group(4)), int(m.group(5))
+        return f"{m.group(1)}.{m0}.{y1 if m0 <= m1 else y1 - 1} bis {m.group(3)}.{m1}.{y1}"
+
+    d = r"(\d{1,2})\s*\.\s*"
+    text = re.sub(d + _MON + r"\s+bis\s+" + d + _MON + r"\s+(\d{4})", both, text, flags=re.I)
+    return re.sub(d + _MON + r"\s+(\d{4})", lambda m: f"{m.group(1)}.{num(m.group(2))}.{m.group(3)}", text, flags=re.I)
+
+
+def _current_part(text, today):
+    """Textteil der Zeiten, die heute gelten (sonst die nächsten); "" wenn alle Daten abgelaufen sind."""
+    blocks = [(m, _date(m.group(1)), _date(m.group(2))) for m in re.finditer(_DATE + r"\s*(?:[-–]|bis)\s*" + _DATE, text)]
+    blocks = [b for b in blocks if b[1] and b[2]]
+    if not blocks:
+        return text
+    parts = []
+    for i, (m, d0, d1) in enumerate(blocks):
+        part = text[m.end():blocks[i + 1][0].start() if i + 1 < len(blocks) else len(text)]
+        if d1 >= today and re.search(_TIME, part):
+            parts.append((max(d0, today), part))
+    if parts:
+        return min(parts, key=lambda p: p[0])[1]
+    # Zeiten können auch vor den Saisondaten stehen; abgelaufene Saisons gelten nicht mehr
+    return text[:blocks[0][0].start()] if any(d1 >= today for _, _, d1 in blocks) else ""
+
+
+def _range_on(text, today):
+    """Erste Zeitspanne (von, bis) inkl. angekündigter Änderungen («ab 30.01.2027 bis 16:30»)."""
+    m = _RANGE.search(text)
+    if not m:
         return None, None
-    clean = re.sub(r"<[^>]+>", " ", text)
-    clean = re.sub(r"\s+", " ", clean)
-    pat = r"(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})"
-    if today is not None:
-        blocks = list(re.finditer(r"(\d{2}\.\d{2}\.\d{4})\s*[-–]\s*(\d{2}\.\d{2}\.\d{4})", clean))
-        for i, m in enumerate(blocks):
-            try:
-                d0 = dt.datetime.strptime(m.group(1), "%d.%m.%Y").date()
-                d1 = dt.datetime.strptime(m.group(2), "%d.%m.%Y").date()
-            except ValueError:
-                continue
-            if d0 <= today <= d1:
-                end = blocks[i + 1].start() if i + 1 < len(blocks) else len(clean)
-                tm = re.search(pat, clean[m.end():end])
-                if tm:
-                    return f"{int(tm.group(1)):02d}:{tm.group(2)}", f"{int(tm.group(3)):02d}:{tm.group(4)}"
-    tm = re.search(pat, clean)
-    if tm:
-        return f"{int(tm.group(1)):02d}:{tm.group(2)}", f"{int(tm.group(3)):02d}:{tm.group(4)}"
-    return None, None
+    fr, to = _hm(m.group(1), m.group(2)), _hm(m.group(3), m.group(4))
+    pos = m.end()
+    while True:
+        c = _CHANGE.match(text, pos)
+        if not c:
+            return fr, to
+        if _date(c.group(1)) and today >= _date(c.group(1)):
+            fr, to = _hm(c.group(2), c.group(3)) if c.group(2) else fr, _hm(c.group(4), c.group(5))
+        pos = c.end()
+
+
+def parse_hours(text, today=None):
+    """Betriebszeiten als {from, to, up, upn}: to = Ende inkl. Talfahrt, up = letzte Bergfahrt, upn = Zusatztext."""
+    today = today or dt.datetime.now(ZURICH).date()
+    clean = _numeric_dates(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")))
+    part = _current_part(clean, today)
+    out = {}
+    both = re.search(r"Bergfahrt\s*:(.*?)Talfahrt\s*:(.*)", part)
+    if both and _RANGE.search(both.group(1)) and _RANGE.search(both.group(2)):
+        fr, up = _range_on(both.group(1), today)
+        down = _range_on(both.group(2), today)[1]
+    else:
+        fr, up = _range_on(part, today)
+        m = re.search(r"Letzte Talfahrt[^:\d]{0,40}:?\s*" + _TIME, part, re.I)
+        down = _hm(*m.groups()) if m else None
+    if fr:
+        out["from"] = fr
+    if up:
+        out["to"] = max(up, down) if down else up
+        if out["to"] != up:
+            out["up"] = up
+    last = r"Letzte Bergfahrt[^:\d]{0,40}:?\s*"
+    multi = re.search(last + r"((?:" + _TIME + r"\s*Uhr\s+bis\s+[A-ZÄÖÜ][\wäöü]+[\s,]*){2,})", part, re.I)
+    m = multi or re.search(last + r"(" + _TIME + ")", part, re.I)
+    if m:
+        ups = max(_hm(*t) for t in re.findall(_TIME, m.group(1)))
+        if ups < out.get("to", "99"):
+            out["up"] = ups
+        if multi:
+            out["upn"] = re.sub(r"\s*Uhr\s+bis", " bis", re.sub(r"\s+(?=\d)", ", ", m.group(1).strip()))
+    return out
+
+
+def _extract_hours(text, today=None):
+    h = parse_hours(text, today)
+    return h.get("from"), h.get("to")
 
 
 def _extract_close_time(text, today=None):
@@ -205,14 +282,15 @@ def _area_hours(groups):
     items = [it for g in groups for it in g.get("items", [])]
     for pool in ([it for it in items if it.get("s") == "o"], items):
         opens = [it["from"] for it in pool if it.get("from") and 360 <= to_min(it["from"]) <= 720]
-        closes = [it["to"] for it in pool if it.get("to") and 780 <= to_min(it["to"]) <= 1170]
+        closes = [it.get("up") or it["to"] for it in pool if it.get("to")]
+        closes = [t for t in closes if 780 <= to_min(t) <= 1170]
         if opens or closes:
             return [min(opens, key=to_min) if opens else None, max(closes, key=to_min) if closes else None]
     return None
 
 
 # ---------------- Jungfrau Live-JSON ----------------
-def parse_resort(data):
+def parse_resort(data, today=None):
     areas = {}
     for res in data.get("resorts") or []:
         rid = (res.get("resort") or {}).get("id")
@@ -252,11 +330,7 @@ def parse_resort(data):
                 item["id"] = l["id"]  # damit das Frontend den Live-Status direkt zuordnen kann
             if kind:
                 item["k"] = kind
-            fr, to = _extract_hours(l.get("info"))
-            if fr:
-                item["from"] = fr
-            if to:
-                item["to"] = to
+            item.update(parse_hours(l.get("info"), today))
             by_grp.setdefault(grp, []).append(item)
         groups = [{"g": g, "items": items} for g, items in by_grp.items()]
 
@@ -272,6 +346,8 @@ def parse_resort(data):
                 item = {"n": name, "s": STATUS_MAP.get(t.get("status"), "c")}
                 if t.get("id"):
                     item["id"] = t["id"]
+                if t.get("trackType") in TRACK_DIFF:
+                    item["d"] = TRACK_DIFF[t["trackType"]]  # trennt z. B. blaue und schwarze Piste 31
                 sections.setdefault(sec, []).append(item)
 
         cond = peak_snow.get("condition")
@@ -358,11 +434,7 @@ def _parse_adelboden_items(block, today=None):
         code = {"success": "o", "warning": "p"}.get(st.group(1) if st else "", "c")
         item = {"n": name, "s": code}
         if today is not None:
-            fr, to = _extract_hours(p, today=today)
-            if fr:
-                item["from"] = fr
-            if to:
-                item["to"] = to
+            item.update(parse_hours(p, today))
         out.append((ic.group(1) if ic else "", item))
     return out
 
