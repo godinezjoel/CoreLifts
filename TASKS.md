@@ -4,8 +4,8 @@ Geplante Aufgaben für die Weiterentwicklung von CoreLifts. Jeder Task ist auch 
 
 ## Daten & Features
 
-- [x] **SBB-API: ÖV-Störungswarnung am Morgen** ([#14](https://github.com/godinezjoel/CoreLifts/issues/14))
-  - Serverseitig über `transport.opendata.ch/v1/stationboard` (Interlaken Ost, BOB Richtung Grindelwald & Lauterbrunnen, `showCancelled=1`, 05:45–10:35) eingebunden und morgens (06:00–10:30) auf Karte & Wetter angezeigt.
+- [x] **SBB-API: ÖV-Störungswarnung Münsingen ↔ Skigebiet** ([#14](https://github.com/godinezjoel/CoreLifts/issues/14))
+  - Serverseitig über `transport.opendata.ch/v1/connections` (Münsingen → Grindelwald Terminal, Grindelwald Firstbahn, Lauterbrunnen, Adelboden Oey; abends umgekehrt) plus `/v1/stationboard?showCancelled=1` der Umsteigebahnhöfe für Ausfälle. Angezeigt nur fürs geöffnete Gebiet, morgens 06:00–10:30 (Hinfahrt) und abends 15:00–19:00 (Rückfahrt).
 
 - [x] **Wetterwarnungen & Prognose-Algorithmus für Lifte / Gebietsschliessungen** ([#15](https://github.com/godinezjoel/CoreLifts/issues/15))
   - Offizielle MeteoSwiss-Wetterwarnungen via MeteoAlarm CAP JSON (Stufe ≥ 2, ohne Lawinen/Tieflagen), automatische Gebietsschliessungs-Erkennung (`areaClosed`) und Windrisiko-Prognose pro Lift sowie Tages-/Morgen-Einschätzung (`liftRisk` / `areaWindForecast`).

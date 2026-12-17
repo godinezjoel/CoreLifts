@@ -438,38 +438,116 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(night_new[0]["hn3"], 35)
 
     def test_transit_window_and_route_parsing(self):
-        # 06:00 CET = 05:00 UTC (im Fenster), 11:00 CET = 10:00 UTC (ausserhalb)
-        self.assertTrue(update.transit_window(dt.datetime(2026, 12, 17, 5, 0, tzinfo=dt.timezone.utc)))
-        self.assertTrue(update.transit_window(dt.datetime(2026, 12, 17, 9, 30, tzinfo=dt.timezone.utc)))
-        self.assertFalse(update.transit_window(dt.datetime(2026, 12, 17, 10, 0, tzinfo=dt.timezone.utc)))
-        self.assertFalse(update.transit_window(dt.datetime(2026, 12, 17, 4, 0, tzinfo=dt.timezone.utc)))
+        U = dt.timezone.utc
+        # Morgens Hinfahrt 05:45–10:35, abends Rückfahrt 14:45–19:05 (CET = UTC+1)
+        self.assertEqual(update.transit_window(dt.datetime(2026, 12, 17, 5, 0, tzinfo=U)), "hin")
+        self.assertEqual(update.transit_window(dt.datetime(2026, 12, 17, 9, 30, tzinfo=U)), "hin")
+        self.assertIsNone(update.transit_window(dt.datetime(2026, 12, 17, 10, 0, tzinfo=U)))
+        self.assertIsNone(update.transit_window(dt.datetime(2026, 12, 17, 4, 0, tzinfo=U)))
+        self.assertEqual(update.transit_window(dt.datetime(2026, 12, 17, 14, 0, tzinfo=U)), "rueck")
+        self.assertEqual(update.transit_window(dt.datetime(2026, 12, 17, 18, 0, tzinfo=U)), "rueck")
+        self.assertIsNone(update.transit_window(dt.datetime(2026, 12, 17, 18, 10, tzinfo=U)))
+        self.assertIsNone(update.transit_window(dt.datetime(2026, 12, 17, 13, 40, tzinfo=U)))
 
-        now = dt.datetime(2026, 12, 17, 7, 16, tzinfo=dt.timezone.utc)  # 08:16 CET
-        board = {"stationboard": [
-            # Fremdzug (SBB IC) ignorieren
-            {"operator": "SBB", "to": "Basel SBB", "cancelled": True, "stop": {"departure": "2026-12-17T08:30:00+0100"}},
-            # BOB Grindelwald 08:04 mit +25 min Verspätung (fährt erst 08:29 ab -> muss um 08:16 sichtbar bleiben!)
-            {"operator": "BOB", "to": "Grindelwald", "cancelled": False,
-             "stop": {"departure": "2026-12-17T08:04:00+0100", "arrival": None, "delay": 25,
-                      "prognosis": {"departure": "2026-12-17T08:29:00+0100", "arrival": "2026-12-17T07:50:00+0100"}}},
-            # BOB Lauterbrunnen 08:34 ausgefallen
-            {"operator": "BOB", "to": "Lauterbrunnen", "cancelled": True,
-             "stop": {"departure": "2026-12-17T08:34:00+0100", "delay": None}},
+        now = dt.datetime(2026, 12, 17, 6, 0, tzinfo=U)  # 07:00 CET
+
+        def stop(sid, name, t, delay=None, prog=None, kind="departure"):
+            return {"station": {"id": sid, "name": name}, kind: t, "delay": delay, "prognosis": {kind: prog}}
+
+        def leg(cat, num, a, b, ta, tb, dly=None, prog=None):
+            return {"journey": {"category": cat, "number": num, "to": b[1]},
+                    "departure": stop(a[0], a[1], ta, dly, prog), "arrival": stop(b[0], b[1], tb, kind="arrival")}
+
+        MU, TH, IO, GT = ("8507006", "Münsingen"), ("8507100", "Thun"), ("8507492", "Interlaken Ost"), ("8505226", "Grindelwald Terminal")
+        conn = lambda t0, ic_dep, ic_dly=None, ic_prog=None: {"sections": [
+            leg("S", "1", MU, TH, f"2026-12-17T{t0}:00+0100", "2026-12-17T07:17:00+0100"),
+            {"walk": {"duration": 120}, "journey": None, "departure": stop(TH[0], TH[1], None), "arrival": stop(TH[0], TH[1], None, kind="arrival")},
+            leg("IC", "61", TH, IO, f"2026-12-17T{ic_dep}:00+0100", "2026-12-17T07:58:00+0100", ic_dly, ic_prog),
+            leg("R", "61", IO, GT, "2026-12-17T08:05:00+0100", "2026-12-17T08:28:00+0100"),
         ]}
-        routes = update.parse_transit_board(board, now)
-        self.assertEqual(routes["gr"], {"st": "delay", "delay": 25, "dep": "08:04"})
-        self.assertEqual(routes["lb"], {"st": "cancel", "dep": "08:34", "n": 1})
+        data = {"connections": [
+            conn("06:30", "06:52"),  # schon abgefahren -> ignoriert, auch wenn verspätet
+            conn("07:04", "07:22", 12, "2026-12-17T07:34:00+0100"),
+            conn("09:04", "09:22", 30),  # ausserhalb von 90 min -> ignoriert
+        ]}
+        data["connections"][0]["sections"][2]["departure"]["delay"] = 40
+        # Verspätung 12 min auf IC 61 Thun–Interlaken Ost
+        self.assertEqual(update.parse_transit_route(data, now, {}),
+                         {"st": "delay", "delay": 12, "line": "IC 61", "seg": "Thun–Interlaken Ost", "dep": "07:22"})
+
+        # Ausgefallene BOB ab Interlaken Ost Richtung Grindelwald (fehlt in /connections, steht im stationboard)
+        canc = {"category": "R", "number": "61", "cancelled": True,
+                "stop": {"departure": "2026-12-17T07:35:00+0100"},
+                "passList": [{"station": {"id": IO[0]}}, {"station": {"id": GT[0]}}]}
+        other_dir = {**canc, "passList": [{"station": {"id": IO[0]}}, {"station": {"id": "8507384"}}]}
+        too_late = {**canc, "stop": {"departure": "2026-12-17T08:30:00+0100"}}
+        boards = {IO[0]: [other_dir, too_late, {**canc, "cancelled": False}]}
+        self.assertEqual(update.parse_transit_route(data, now, boards)["st"], "delay")
+        boards[IO[0]].append(canc)
+        self.assertEqual(update.parse_transit_route(data, now, boards),
+                         {"st": "cancel", "line": "R 61", "seg": "Interlaken Ost–Grindelwald Terminal", "dep": "07:35", "n": 1})
+
+        # Andere Linie Richtung Grindelwald Terminal ausgefallen (z.B. Bahnersatz, fehlt in /connections) -> zählt
+        repl = {**canc, "category": "R", "number": "99"}
+        self.assertEqual(update.parse_transit_route(data, now, {IO[0]: [repl]})["line"], "R 99")
+        # Andere Linie ohne unseren Halt in der passList -> zählt nicht
+        self.assertEqual(update.parse_transit_route(data, now, {IO[0]: [{**repl, "passList": [{"station": {"id": IO[0]}}]}]})["st"], "delay")
+        # Fernzug mit gekürzter passList (nur Hauptorte): gleiche Linie mit gleichem Endziel zählt trotzdem
+        ic = {"category": "IC", "number": "61", "to": "Interlaken Ost", "cancelled": True, "stop": {"departure": "2026-12-17T07:22:00+0100"},
+              "passList": [{"station": {"id": TH[0]}}, {"station": {"id": "8507000"}}]}
+        self.assertEqual(update.parse_transit_route(data, now, {TH[0]: [ic]})["line"], "IC 61")
+        # ... aber nicht mit anderem Endziel (Gegenrichtung)
+        far = {**ic, "to": "Basel SBB"}
+        self.assertEqual(update.parse_transit_route(data, now, {TH[0]: [far]})["st"], "delay")
 
         # Ungepaarte prognosis.arrival ohne arrival darf keine falsche Verspätung erzeugen
-        ok_board = {"stationboard": [
-            {"operator": "BOB", "to": "Grindelwald", "cancelled": False,
-             "stop": {"departure": "2026-12-17T08:34:00+0100", "arrival": None, "delay": 0,
-                      "prognosis": {"departure": "2026-12-17T08:34:00+0100", "arrival": "2026-12-17T08:20:00+0100"}}},
-        ]}
-        self.assertEqual(update.parse_transit_board(ok_board, now), {"gr": {"st": "ok"}, "lb": {"st": "ok"}})
+        ok = {"connections": [conn("07:04", "07:22")]}
+        ok["connections"][0]["sections"][0]["departure"]["prognosis"]["arrival"] = "2026-12-17T08:20:00+0100"
+        self.assertEqual(update.parse_transit_route(ok, now, {}), {"st": "ok"})
 
         with self.assertRaises(ValueError):
-            update.parse_transit_board({}, now)
+            update.parse_transit_route({}, now, {})
+
+    def test_parse_transit_partial_failure_and_direction(self):
+        now = dt.datetime(2026, 12, 17, 16, 0, tzinfo=dt.timezone.utc)  # 17:00 CET -> Rückfahrt
+        calls = []
+
+        class R:
+            def __init__(self, d): self.d = d
+            def json(self): return self.d
+
+        def fake_get(url, params=None, **kw):
+            calls.append((url, dict(params or {})))
+            if url == update.TRANSIT_CONN_URL and params["from"] == update.TRANSIT_ROUTES["ad"]:
+                raise RuntimeError("down")
+            if url == update.TRANSIT_CONN_URL:
+                return R({"connections": [{"sections": [{"journey": {"category": "R", "number": "61"},
+                    "departure": {"station": {"id": params["from"], "name": "A"}, "departure": "2026-12-17T17:17:00+0100"},
+                    "arrival": {"station": {"id": "8507492", "name": "B"}, "arrival": "2026-12-17T17:54:00+0100"}}]}]})
+            return R({"stationboard": []})
+
+        prev = {"dir": "rueck", "ts": "2026-12-17T15:40:00+00:00", "routes": {"ad": {"st": "delay", "delay": 15}, "gt": {"st": "cancel"}}}
+        with patch.object(update, "get", side_effect=fake_get):
+            r = update.parse_transit(now, prev)
+        self.assertEqual(r["dir"], "rueck")
+        self.assertFalse(r["ok"])
+        # ad fällt aus -> letzter Stand bleibt; gt kommt frisch und überschreibt den Altstand
+        self.assertEqual(r["routes"]["ad"], {"st": "delay", "delay": 15})
+        self.assertEqual(r["routes"]["gt"], {"st": "ok"})
+        # Altstand aus der anderen Richtung oder zu alt wird nicht übernommen
+        with patch.object(update, "get", side_effect=fake_get):
+            self.assertNotIn("ad", update.parse_transit(now, {**prev, "dir": "hin"})["routes"])
+            self.assertNotIn("ad", update.parse_transit(now, {**prev, "ts": "2026-12-17T14:50:00+00:00"})["routes"])
+        # abends ab dem Skigebiet nach Münsingen
+        self.assertTrue(all(p["to"] == update.TRANSIT_HOME for u, p in calls if u == update.TRANSIT_CONN_URL))
+
+        with patch.object(update, "get", side_effect=RuntimeError("down")):
+            with self.assertRaises(ValueError):
+                update.parse_transit(now)
+        # Leere Verbindungsliste (z.B. Totalsperre) ist ein Fehler, kein "ok"
+        with patch.object(update, "get", side_effect=lambda u, params=None, **k: R({"connections": []} if u == update.TRANSIT_CONN_URL else {"stationboard": []})):
+            with self.assertRaises(ValueError):
+                update.parse_transit(now)
 
     def test_parse_warnings_point_in_poly_and_filters(self):
         now = dt.datetime(2026, 12, 17, 8, 0, tzinfo=dt.timezone.utc)

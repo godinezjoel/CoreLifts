@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-IIHm8WZTw0fwWybd44hDov/w6n0I89ROYDxJCt/dx7M='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-5YzXYem7Hvb4EECuMkTwQ0OPRWG4netXOaC/mKG3r6Q='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -1303,20 +1303,22 @@ function inSeason(a,nowMs=Date.now()){
  const mon=+today.slice(5,7);
  return mon>=11||mon<=5;
 }
+const TRANSIT_R={gw:["gt","lb"],fi:["gf"],mu:["lb"],ad:["ad"]};
+const TRANSIT_N={gt:"Grindelwald Terminal",gf:"Grindelwald Firstbahn",lb:"Lauterbrunnen",ad:"Adelboden Oey"};
 function transitAlert(k,T,nowMs=Date.now()){
- const rks=k==="gw"?["gr","lb"]:k==="fi"?["gr"]:k==="mu"?["lb"]:[];
+ const rks=TRANSIT_R[k]||[];
  if(!rks.length||!T?.active)return null;
  const ts=Date.parse(T.ts);
  if(!ts||nowMs-ts>60*6e4||nowMs-ts<-10*6e4)return null;
  const p=HM_FMT.format(nowMs).split(":");
- const m=+p[0]*60+ +p[1];
- if(m<360||m>630)return null;
+ const m=+p[0]*60+ +p[1],way=m>=360&&m<=630?"hin":m>=900&&m<=1140?"rueck":"";
+ if(!way||(T.dir||"hin")!==way)return null;
  let hit=null;
  for(const rk of rks){
   const r=T.routes?.[rk];if(!r||r.st==="ok")continue;
-  const dest=rk==="gr"?"Grindelwald":"Lauterbrunnen";
-  if(r.st==="cancel")return{kind:"cancel",short:`BOB ${dest}: Ausfall${r.dep?` (${r.dep})`:""}`,text:`BOB ab Interlaken Ost → ${dest}: Zugausfall${r.dep?` (${r.dep} Uhr)`:""}.`};
-  if(r.st==="delay"&&r.delay>=10&&(!hit||r.delay>hit.delay))hit={kind:"delay",delay:r.delay,short:`BOB ${dest}: +${r.delay} min`,text:`BOB ab Interlaken Ost → ${dest}: +${r.delay} min Verspätung${r.dep?` (${r.dep} Uhr)`:""}.`};
+  const trip=way==="hin"?`Münsingen → ${TRANSIT_N[rk]}`:`${TRANSIT_N[rk]} → Münsingen`,leg=[r.line,r.seg].filter(Boolean).join(" "),at=r.dep?` (${r.dep})`:"";
+  if(r.st==="cancel")return{kind:"cancel",short:`${r.line||"Zug"}: Ausfall${at}`,text:`${trip}: ${leg||"Zug"} fällt aus${r.dep?` (${r.dep} Uhr)`:""}.`};
+  if(r.st==="delay"&&r.delay>=10&&(!hit||r.delay>hit.delay))hit={kind:"delay",delay:r.delay,short:`${r.line||"Zug"}: +${r.delay} min`,text:`${trip}: ${leg||"Zug"} +${r.delay} min Verspätung${r.dep?` (${r.dep} Uhr)`:""}.`};
  }
  return hit;
 }
@@ -2323,7 +2325,7 @@ function weather(){
  const tr=transitAlert(cur,D?.transit),warns=activeWarnings(cur,D?.warnings),wNow=warns.find(w=>warnLive(w)),closed=areaClosed(cur,a,Date.now(),{fail:liftFail(cur),chkMs:chkMs(cur)}),wf=areaWindForecast(cur,C,slfW,Date.now(),a);
  const wxBans=[
   closed?`<div class="wban hi">${ico(WARN_P,18)}<div><b>${esc(AREA[cur])} geschlossen</b><span>${wNow?`${esc(wNow.h)} · `:""}Derzeit sind keine Skilifte in Betrieb.</span></div></div>`:"",
-  tr?`<div class="wban${tr.kind==="cancel"?" hi":""}">${ico(TRAIN_P,18)}<div><b>ÖV-Störung (BOB)</b><span>${esc(tr.text)}</span></div></div>`:"",
+  tr?`<div class="wban${tr.kind==="cancel"?" hi":""}">${ico(TRAIN_P,18)}<div><b>ÖV-Störung</b><span>${esc(tr.text)}</span></div></div>`:"",
   ...warns.map(w=>`<div class="wban${w.lvl>=3?" hi":""}">${ico(WARN_P,18)}<div><b>${esc(w.h)} · Stufe ${esc(w.lvl)}</b><span>Offizielle MeteoSwiss-Warnung${warnSpan(w)?` ${esc(warnSpan(w))}`:""}</span></div></div>`),
  ].filter(Boolean).join("");
  const exposedIts=ITEMS.filter(it=>it.a===cur&&EXPOSED_RE.test(it.n)&&it.k!=="rail").slice(0,4).map(it=>it.n.replace(/\s*\(.*?\)/g,""));

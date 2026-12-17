@@ -19,7 +19,7 @@ function pick(name) {
 }
 const NAMES = ["WORD", "CENTERS", "esc", "safePng", "st", "clamp01", "smooth", "sunAlt", "HOUR", "zh", "toMin", "HM_FMT", "nowMin", "hrTag", "old", "timeTxt", "pisteIndex",
   "itemsOf", "JF_API", "JF_ST", "parseLive", "overlay", "isOut", "isDark", "applyHours", "derive", "rainNote", "chkMs", "stMs", "parseArch",
-  "PARKS", "nextDay", "inSeason", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast"];
+  "PARKS", "nextDay", "inSeason", "TRANSIT_R", "TRANSIT_N", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast"];
 
 function app(now, data = {}, live = null, cur = "gw") {
   let t = Date.parse(now);
@@ -187,14 +187,30 @@ test("Regentext nennt zuerst heute, dann den richtigen Tag", () => {
   assert.equal(note(dry, [{ d: "2026-12-16", r: 5 }]), "");
 });
 
-test("ÖV-Störungswarnung (BOB) gilt nur morgens 06:00–10:30, frisch (<60 min), inkl. Wengen/Lauterbrunnen", () => {
-  const T = { active: true, ts: "2026-12-17T06:50:00Z", routes: { gr: { st: "delay", delay: 14, dep: "08:04" }, lb: { st: "cancel", dep: "08:34", n: 1 } } };
+test("ÖV-Störungswarnung Münsingen ↔ Skigebiet: nur fürs offene Gebiet, morgens hin, abends zurück, frisch (<60 min)", () => {
+  const T = { active: true, dir: "hin", ts: "2026-12-17T06:50:00Z", routes: {
+    gt: { st: "delay", delay: 14, line: "IC 61", seg: "Thun–Interlaken Ost", dep: "07:22" },
+    gf: { st: "delay", delay: 11, line: "R 61", seg: "Interlaken Ost–Grindelwald", dep: "08:05" },
+    lb: { st: "cancel", line: "R 62", seg: "Interlaken Ost–Lauterbrunnen", dep: "08:04", n: 1 },
+    ad: { st: "ok" } } };
   const c8 = app("2026-12-17T08:00:00+01:00");
-  // gw prüft Grindelwald + Lauterbrunnen (Ausfall schlägt Verspätung)
-  assert.match(c8.transitAlert("gw", T).short, /BOB Lauterbrunnen: Ausfall/);
-  assert.match(c8.transitAlert("fi", T).short, /BOB Grindelwald: \+14 min/);
-  assert.match(c8.transitAlert("mu", T).short, /BOB Lauterbrunnen: Ausfall/);
+  // gw prüft Grindelwald Terminal + Lauterbrunnen (Ausfall schlägt Verspätung)
+  assert.equal(c8.transitAlert("gw", T).short, "R 62: Ausfall (08:04)");
+  assert.match(c8.transitAlert("gw", T).text, /^Münsingen → Lauterbrunnen: R 62 .* fällt aus \(08:04 Uhr\)\.$/);
+  assert.equal(c8.transitAlert("fi", T).short, "R 61: +11 min");
+  assert.match(c8.transitAlert("fi", T).text, /^Münsingen → Grindelwald Firstbahn:/);
+  assert.equal(c8.transitAlert("gw", { ...T, routes: { ...T.routes, lb: { st: "ok" } } }).delay, 14);
+  assert.equal(c8.transitAlert("mu", T).kind, "cancel");
   assert.equal(c8.transitAlert("ad", T), null);
+  assert.equal(c8.transitAlert("ad", { ...T, routes: { ad: { st: "delay", delay: 20, line: "B 230", seg: "Frutigen, Bahnhof–Adelboden, Mineralquelle", dep: "07:40" } } }).text, "Münsingen → Adelboden Oey: B 230 Frutigen, Bahnhof–Adelboden, Mineralquelle +20 min Verspätung (07:40 Uhr).");
+  // Abends Rückfahrt, aber nur mit Daten in Rückrichtung
+  const R = { ...T, dir: "rueck", ts: "2026-12-17T15:50:00Z" };
+  const c17 = app("2026-12-17T17:00:00+01:00");
+  assert.match(c17.transitAlert("fi", R).text, /^Grindelwald Firstbahn → Münsingen:/);
+  assert.equal(c17.transitAlert("fi", { ...R, dir: "hin" }), null);
+  assert.equal(c8.transitAlert("fi", { ...T, dir: "rueck" }), null);
+  assert.equal(app("2026-12-17T19:05:00+01:00").transitAlert("fi", R), null);
+  assert.equal(app("2026-12-17T14:55:00+01:00").transitAlert("fi", { ...R, ts: "2026-12-17T13:50:00Z" }), null);
   // Veralteter Cache vom Vortag oder >60 min darf nie angezeigt werden
   assert.equal(c8.transitAlert("fi", { ...T, ts: "2026-12-16T06:50:00Z" }), null);
   assert.equal(app("2026-12-17T10:45:00+01:00").transitAlert("gw", T), null);

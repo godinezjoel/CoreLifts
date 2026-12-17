@@ -34,6 +34,7 @@ SLF_BULLETIN_URL = "https://aws.slf.ch/api/bulletin/caaml/de/json"
 SLF_REGIONS = {"gw": "CH-1242", "fi": "CH-1242", "mu": "CH-1234", "ad": "CH-1226"}
 AVAL_MAP = {"low": 1, "moderate": 2, "considerable": 3, "high": 4, "very_high": 5}
 TRANSIT_URL = "https://transport.opendata.ch/v1/stationboard"
+TRANSIT_CONN_URL = "https://transport.opendata.ch/v1/connections"
 WARNINGS_URL = "https://feeds.meteoalarm.org/api/v1/warnings/feeds-switzerland"
 WARN_TYPES = {"1": "wind", "2": "snow", "3": "thunder", "4": "fog", "5": "heat", "6": "cold", "8": "fire", "10": "rain", "11": "flood", "12": "rain"}
 WARN_MIN_CEIL = 950.0  # Warnungen nur für Tieflagen (<950 m, z. B. Strassenglätte) ignorieren
@@ -790,12 +791,29 @@ def parse_slf_manual():
     return manual
 
 
-# ---------------- ÖV-Störungswarnung am Morgen (BOB via transport.opendata.ch /v1/stationboard) ----------------
+# ---------------- ÖV-Störungswarnung Münsingen <-> Skigebiet (transport.opendata.ch) ----------------
+# Morgens Hinfahrt ab Münsingen, abends Rückfahrt nach Münsingen. Verspätungen kommen aus /v1/connections
+# (Echtzeit je Teilstrecke), Ausfälle aus /v1/stationboard?showCancelled=1 der Umsteigebahnhöfe, weil
+# ausgefallene Züge in /v1/connections einfach fehlen.
+TRANSIT_HOME = "8507006"  # Münsingen
+TRANSIT_ROUTES = {
+    "gt": "8505226",  # Grindelwald Terminal
+    "gf": "8507350",  # Grindelwald (Firstbahn)
+    "lb": "8507384",  # Lauterbrunnen
+    "ad": "8530309",  # Adelboden Oey (Sillerenbahn)
+}
+TRANSIT_HORIZON = 90  # Minuten ab jetzt, in denen Abfahrten am Startort geprüft werden
+
+
 def transit_window(now):
-    """True während der Anreisezeit am Morgen (05:45–10:35 Schweizer Zeit)."""
+    """'hin' morgens (05:45–10:35), 'rueck' abends (14:45–19:05) Schweizer Zeit, sonst None."""
     loc = now.astimezone(ZURICH)
     m = loc.hour * 60 + loc.minute
-    return 345 <= m <= 635
+    if 345 <= m <= 635:
+        return "hin"
+    if 885 <= m <= 1145:
+        return "rueck"
+    return None
 
 
 def _stop_delay(stop):
@@ -816,69 +834,139 @@ def _stop_delay(stop):
     return best
 
 
-def _bob_branch(j):
-    """Ordnet eine BOB-Abfahrt ab Interlaken Ost dem Ast 'gr' (Grindelwald) oder 'lb' (Lauterbrunnen) zu."""
-    op = str(j.get("operator") or "").upper()
-    if op and op != "BOB":
-        return None
-    names = [str(j.get("to") or "")] + [str((p.get("station") or {}).get("name") or "") for p in (j.get("passList") or [])]
-    blob = " ".join(names).lower()
-    if "grindelwald" in blob:
-        return "gr"
-    if "lauterbrunnen" in blob:
-        return "lb"
-    return None
+def _sid(stop):
+    return str(((stop or {}).get("station") or {}).get("id") or "")
 
 
-def parse_transit_board(data, now):
-    """Wertet BOB-Abfahrten ab Interlaken Ost (showCancelled=1) für die nächsten 90 min aus."""
+def _sname(stop):
+    return str(((stop or {}).get("station") or {}).get("name") or "")
+
+
+def _line(j):
+    return " ".join(x for x in (str(j.get("category") or ""), str(j.get("number") or "")) if x).strip()
+
+
+def _zh_hm(t):
+    return t.astimezone(ZURICH).strftime("%H:%M")
+
+
+def transit_legs(data, now):
+    """Fahrten (Teilstrecken mit Zug/Bus) der Verbindungen, die in den nächsten 90 min am Startort abfahren."""
+    conns = data.get("connections") if isinstance(data, dict) else None
+    if not isinstance(conns, list):
+        raise ValueError("ungültige transport.opendata.ch-Verbindungen")
+    out = []
+    for c in conns:
+        legs = [s for s in (c.get("sections") or []) if isinstance(s, dict) and isinstance(s.get("journey"), dict)]
+        if not legs:
+            continue
+        dep = legs[0].get("departure") or {}
+        t0 = _ts(dep.get("departure"))
+        if t0 is None:
+            continue
+        eff = _ts((dep.get("prognosis") or {}).get("departure")) or (t0 + dt.timedelta(minutes=_stop_delay(dep)))
+        # Abgefahrene Verbindungen interessieren nicht mehr, verspätete bleiben bis zur echten Abfahrt
+        if eff < now - dt.timedelta(minutes=2) or t0 > now + dt.timedelta(minutes=TRANSIT_HORIZON):
+            continue
+        out.append(legs)
+    return out
+
+
+def parse_transit_route(data, now, boards):
+    """Status einer Strecke: Ausfall (stationboard) schlägt Verspätung >= 10 min (connections) schlägt ok."""
+    conns = transit_legs(data, now)
+    worst = None
+    lines = {}
+    for legs in conns:
+        for s in legs:
+            j, dep, arr = s["journey"], s.get("departure") or {}, s.get("arrival") or {}
+            t = _ts(dep.get("departure"))
+            if t is None:
+                continue
+            ln, seg = _line(j), f"{_sname(dep)}–{_sname(arr)}"
+            key = (_sid(dep), str(j.get("category") or ""), str(j.get("number") or ""), _sid(arr))
+            if key not in lines or t > lines[key][0]:
+                lines[key] = (t, ln, seg, str(j.get("to") or ""))
+            d = max(_stop_delay(dep), _stop_delay(arr))
+            if d >= 10 and (worst is None or d > worst["delay"]):
+                worst = {"st": "delay", "delay": d, "line": ln, "seg": seg, "dep": _zh_hm(t)}
+
+    # Ausfälle ab demselben Bahnhof Richtung Umsteige-/Zielhalt, geplant zwischen jetzt und der letzten
+    # passenden Abfahrt unserer Verbindungen. Jede Linie zählt, die dort hält: fällt z.B. die R 62 ganz aus
+    # (Bahnersatz) oder die IC 61 (Verbindung weicht auf IC 81 aus), fehlt sie in /connections.
+    # Fernzüge führen im stationboard nur Hauptorte in der passList; bei gleicher Linie mit gleichem
+    # Endziel wie unser Zug gilt der Ausfall darum auch ohne unseren Halt in der passList.
+    canc = {}
+    for (sid, cat, num, to_id), (t_last, ln, seg, jto) in lines.items():
+        for e in (boards.get(sid) or []):
+            if not e.get("cancelled"):
+                continue
+            te = _ts((e.get("stop") or {}).get("departure"))
+            if te is None or te < now - dt.timedelta(minutes=2) or te > t_last + dt.timedelta(minutes=5):
+                continue
+            stops = {_sid(p) for p in (e.get("passList") or [])} - {""}
+            same = (str(e.get("category") or "") == cat and str(e.get("number") or "") == num
+                    and jto and str(e.get("to") or "") == jto)
+            if not (to_id in stops or same):
+                continue  # Gegenrichtung oder anderer Ast
+            eln = _line(e) or ln
+            canc.setdefault((te, sid, eln), (te, eln, seg))
+    if canc:
+        te, ln, seg = min(canc.values())
+        return {"st": "cancel", "line": ln, "seg": seg, "dep": _zh_hm(te), "n": len(canc)}
+    return worst or {"st": "ok"}
+
+
+def _transit_board(sid):
+    data = get(TRANSIT_URL, params={"id": sid, "showCancelled": 1, "limit": 60}).json()
     board = data.get("stationboard") if isinstance(data, dict) else None
     if not isinstance(board, list):
-        raise ValueError("ungültige transport.opendata.ch-Antwort")
-    by_branch = {"gr": [], "lb": []}
-    for j in board:
-        br = _bob_branch(j)
-        if not br:
-            continue
-        stop = j.get("stop") or {}
-        dep_t = _ts(stop.get("departure"))
-        if dep_t is None:
-            continue
-        delay = max([_stop_delay(stop)] + [_stop_delay(p) for p in (j.get("passList") or [])])
-        eff_t = _ts((stop.get("prognosis") or {}).get("departure")) or (dep_t + dt.timedelta(minutes=delay))
-        sched_min = (dep_t - now).total_seconds() / 60.0
-        eff_min = (eff_t - now).total_seconds() / 60.0
-        # Auch stark verspätete Züge bleiben sichtbar, solange sie noch nicht abgefahren sind (eff_min >= -10)
-        if eff_min >= -10 and sched_min <= 90:
-            by_branch[br].append((dep_t, bool(j.get("cancelled")), delay))
-
-    routes = {}
-    for br, rows in by_branch.items():
-        if not rows:
-            routes[br] = {"st": "ok"}
-            continue
-        canc = [r for r in rows if r[1]]
-        if canc:
-            t0 = canc[0][0].astimezone(ZURICH).strftime("%H:%M")
-            routes[br] = {"st": "cancel", "dep": t0, "n": len(canc)}
-            continue
-        worst_t, _, worst_d = max(rows, key=lambda x: x[2])
-        if worst_d >= 10:
-            routes[br] = {"st": "delay", "delay": worst_d, "dep": worst_t.astimezone(ZURICH).strftime("%H:%M")}
-        else:
-            routes[br] = {"st": "ok"}
-    return routes
+        raise ValueError("ungültiges transport.opendata.ch-Stationboard")
+    return board
 
 
-def parse_transit(now):
-    """Holt BOB-Abfahrten ab Interlaken Ost inkl. Ausfällen in einem einzelnen Request."""
-    data = get(
-        TRANSIT_URL,
-        params={"station": "Interlaken Ost", "showCancelled": 1, "transportations[]": "train", "limit": 25},
-    ).json()
-    routes = parse_transit_board(data, now)
-    log("transit", routes)
-    return {"active": True, "ts": now.isoformat(timespec="seconds"), "routes": routes}
+def parse_transit(now, prev=None):
+    """Prüft alle Strecken Münsingen <-> Skigebiet in Fahrtrichtung der Tageszeit.
+
+    Fällt eine einzelne Strecke aus, bleibt ihr letzter Stand (gleiche Richtung, < 60 min) stehen."""
+    way = transit_window(now) or "hin"
+
+    def conn(dest):
+        a, b = (TRANSIT_HOME, dest) if way == "hin" else (dest, TRANSIT_HOME)
+        data = get(TRANSIT_CONN_URL, params={"from": a, "to": b, "limit": 5}).json()
+        # Keine Verbindung in den nächsten 90 min ist kein "alles ok" (z.B. Totalsperre) -> Fehler
+        if not transit_legs(data, now):
+            raise ValueError("keine Verbindung im Prüfzeitraum")
+        return data
+
+    # Nacheinander: parallele /connections-Abfragen beantwortet die API mit 429 (Too Many Requests)
+    conns = {}
+    for k, dest in TRANSIT_ROUTES.items():
+        try:
+            conns[k] = conn(dest)
+        except Exception as e:
+            log("transit route fail", k, repr(e))
+    if not conns:
+        raise ValueError("keine ÖV-Verbindung abrufbar")
+
+    sids = {_sid(s.get("departure")) for d in conns.values() for legs in transit_legs(d, now) for s in legs} - {""}
+    boards = {}
+    for sid in sorted(sids):  # ebenfalls nacheinander (429)
+        try:
+            boards[sid] = _transit_board(sid)
+        except Exception as e:
+            log("transit board fail", sid, repr(e))
+
+    routes = {k: parse_transit_route(d, now, boards) for k, d in conns.items()}
+    prev = prev or {}
+    if prev.get("dir") == way and fresh(prev.get("ts"), now, minutes=60):
+        for k, r in (prev.get("routes") or {}).items():
+            if k in TRANSIT_ROUTES and k not in routes and isinstance(r, dict):
+                routes[k] = r
+    log("transit", way, len(sids), "boards", routes)
+    # ts bleibt der echte Abrufzeitpunkt; übernommene Altstände sind höchstens 60 min alt
+    return {"active": True, "dir": way, "ts": now.isoformat(timespec="seconds"), "routes": routes,
+            "ok": len(conns) == len(TRANSIT_ROUTES) and len(boards) == len(sids)}
 
 
 # ---------------- Offizielle Wetterwarnungen (MeteoSwiss via MeteoAlarm CAP JSON) ----------------
@@ -1730,15 +1818,14 @@ def main():
         if prev_rad.get("frames"):
             out["radar"] = {**prev_rad, "ok": False}
 
-    # ÖV-Störungswarnung (BOB ab Interlaken Ost): nur am Morgen während der Anreisezeit
+    # ÖV-Störungswarnung Münsingen <-> Skigebiet: morgens Hinfahrt, abends Rückfahrt
     pt = prev.get("transit") or {}
     if transit_window(now):
         try:
-            out["transit"] = parse_transit(now)
-            out["transit"]["ok"] = True
+            out["transit"] = parse_transit(now, pt)
         except Exception as e:
             log("TRANSIT FAIL", repr(e))
-            if pt.get("routes") and fresh(pt.get("ts"), now, minutes=60):
+            if pt.get("routes") and pt.get("dir") == transit_window(now) and fresh(pt.get("ts"), now, minutes=60):
                 out["transit"] = {**pt, "ok": False}
             else:
                 out["transit"] = {"active": True, "ok": False, "routes": {}}
