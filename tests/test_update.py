@@ -200,11 +200,11 @@ class TestUpdate(unittest.TestCase):
             "1028;202601010300;-4.0",
             "4824;202601010200;-1.9",
         ]
-        with patch.object(update.requests, "get", return_value=_FakeStream(time_sorted)):
+        with patch.object(update.SESSION, "get", return_value=_FakeStream(time_sorted)):
             got = update.ms_rows("tre200h0", "202601010000", {1028, 4824}, "202601010100", "202601010200")
         self.assertEqual(got, {(1028, "202601010100"): -5.2, (4824, "202601010100"): -2.1, (1028, "202601010200"): -4.8})
 
-        with patch.object(update.requests, "get", return_value=_FakeStream(point_sorted)):
+        with patch.object(update.SESSION, "get", return_value=_FakeStream(point_sorted)):
             got = update.ms_rows("tre200h0", "202601010000", {1028, 4824}, "202601010100", "202601010200")
         self.assertEqual(got, {(1028, "202601010100"): -5.2, (4824, "202601010200"): -1.9})
 
@@ -219,7 +219,7 @@ class TestUpdate(unittest.TestCase):
             return ok_resp
 
         now = dt.datetime(2026, 1, 15, 10, 30, tzinfo=dt.timezone.utc)
-        with patch.object(update.requests, "head", side_effect=fake_head), patch.object(update.time, "sleep"):
+        with patch.object(update.SESSION, "head", side_effect=fake_head), patch.object(update.time, "sleep"):
             run = update.ms_latest_run(now)
         self.assertEqual(run, "202601151000")
         self.assertEqual(calls["n"], len(update.MS_HOURLY) + 1)
@@ -286,7 +286,7 @@ class TestUpdate(unittest.TestCase):
             "1028;1;202612150000;5",
             "1028;3;202612150000;1",
         ]
-        with patch.object(update.requests, "get", return_value=_FakeStream(rows)):
+        with patch.object(update.SESSION, "get", return_value=_FakeStream(rows)):
             got = update.ms_rows("jp2000d0", "202612151200", {1028}, "202612150000", "202612160000", targets={(3, 1028)})
         self.assertEqual(got, {(1028, "202612150000"): 1.0})
 
@@ -385,7 +385,8 @@ class TestUpdate(unittest.TestCase):
                 json.dump({"fetched": ts, "lifts": {"ts": ts, "ad_ts": ts, "areas": {"ad": full, "gw": full}}}, f)
             with patch.dict(os.environ), patch.object(update, "PREV", prev), patch.object(update, "OUT", out), patch.object(update, "parse_adelboden", return_value=part), \
                     patch.object(update, "parse_resort", side_effect=ValueError("leer")), patch.object(update, "get", return_value=Mock(text="", json=lambda: {})), \
-                    patch.object(update, "parse_meteoswiss", side_effect=ValueError("test")), patch.object(update, "parse_radar", side_effect=ValueError("test")):
+                    patch.object(update, "parse_meteoswiss", side_effect=ValueError("test")), patch.object(update, "parse_radar", side_effect=ValueError("test")), \
+                    patch.object(update, "transit_window", return_value=False):
                 os.environ.pop("GITHUB_OUTPUT", None)
                 update.main()
             with open(out, encoding="utf-8") as f:
@@ -403,16 +404,180 @@ class TestUpdate(unittest.TestCase):
     def test_get_does_not_retry_404(self):
         resp = Mock(status_code=404)
         resp.raise_for_status.side_effect = requests.HTTPError("404", response=resp)
-        with patch.object(update.requests, "get", return_value=resp) as g, patch.object(update.time, "sleep") as sl:
+        with patch.object(update.SESSION, "get", return_value=resp) as g, patch.object(update.time, "sleep") as sl:
             with self.assertRaises(requests.HTTPError):
                 update.get("https://example.test")
         self.assertEqual(g.call_count, 1)
         sl.assert_not_called()
 
     def test_payload_ignores_fetch_times(self):
-        a = {"fetched": "1", "lifts": {"ts": "1", "ad_ts": "1", "areas": {"gw": 1}}}
-        b = {"fetched": "2", "lifts": {"ts": "2", "ad_ts": "2", "areas": {"gw": 1}}}
+        a = {"fetched": "1", "lifts": {"ts": "1", "ad_ts": "1", "areas": {"gw": 1}}, "transit": {"ts": "1", "active": True}, "warnings": {"ts": "1", "areas": {}}}
+        b = {"fetched": "2", "lifts": {"ts": "2", "ad_ts": "2", "areas": {"gw": 1}}, "transit": {"ts": "2", "active": True}, "warnings": {"ts": "2", "areas": {}}}
         self.assertEqual(update._payload(a), update._payload(b))
+
+    def test_adelboden_bbox_and_hn3_merge(self):
+        # Trubelboden (TRU2) & Trüttlisbergpass (LAU2) liegen in der erweiterten Adelboden-Lenk-BBox; TRU1 wird übersprungen
+        self.assertTrue(update.in_bboxes(7.586, 46.371))
+        self.assertEqual(update.nearest_area(7.586, 46.371), "ad")
+        self.assertTrue(update.in_bboxes(7.380, 46.426))
+        self.assertEqual(update.nearest_area(7.380, 46.426), "ad")
+        self.assertIn("TRU1", update.SLF_SKIP)
+        self.assertNotIn("TRU2", update.SLF_SKIP)
+        now = dt.datetime(2026, 12, 17, 10, 0, tzinfo=dt.timezone.utc)
+        old = [{"code": "ADE2", "hn_d": {"2026-12-14": 20.0, "2026-12-15": 10.0}}]
+        new = [{"code": "ADE2", "hn_d": {"2026-12-16": 5.0, "2026-12-17": 3.4}}]
+        update._merge_hn3(new, old, now)
+        # 2026-12-14 fällt raus (nur die 3 neuesten Tage), 15+16+17 = 18.4 -> 18 cm
+        self.assertEqual(new[0]["hn_d"], {"2026-12-15": 10.0, "2026-12-16": 5.0, "2026-12-17": 3.4})
+        self.assertEqual(new[0]["hn3"], 18)
+        # Nach Mitternacht vor der heutigen Morgenmessung bleiben die letzten 3 Tage (14+15+16) erhalten
+        night_now = dt.datetime(2026, 12, 17, 1, 0, tzinfo=dt.timezone.utc)
+        night_new = [{"code": "ADE2", "hn_d": {"2026-12-16": 5.0}}]
+        update._merge_hn3(night_new, old, night_now)
+        self.assertEqual(night_new[0]["hn_d"], {"2026-12-14": 20.0, "2026-12-15": 10.0, "2026-12-16": 5.0})
+        self.assertEqual(night_new[0]["hn3"], 35)
+
+    def test_transit_window_and_route_parsing(self):
+        # 06:00 CET = 05:00 UTC (im Fenster), 11:00 CET = 10:00 UTC (ausserhalb)
+        self.assertTrue(update.transit_window(dt.datetime(2026, 12, 17, 5, 0, tzinfo=dt.timezone.utc)))
+        self.assertTrue(update.transit_window(dt.datetime(2026, 12, 17, 9, 30, tzinfo=dt.timezone.utc)))
+        self.assertFalse(update.transit_window(dt.datetime(2026, 12, 17, 10, 0, tzinfo=dt.timezone.utc)))
+        self.assertFalse(update.transit_window(dt.datetime(2026, 12, 17, 4, 0, tzinfo=dt.timezone.utc)))
+
+        now = dt.datetime(2026, 12, 17, 7, 16, tzinfo=dt.timezone.utc)  # 08:16 CET
+        board = {"stationboard": [
+            # Fremdzug (SBB IC) ignorieren
+            {"operator": "SBB", "to": "Basel SBB", "cancelled": True, "stop": {"departure": "2026-12-17T08:30:00+0100"}},
+            # BOB Grindelwald 08:04 mit +25 min Verspätung (fährt erst 08:29 ab -> muss um 08:16 sichtbar bleiben!)
+            {"operator": "BOB", "to": "Grindelwald", "cancelled": False,
+             "stop": {"departure": "2026-12-17T08:04:00+0100", "arrival": None, "delay": 25,
+                      "prognosis": {"departure": "2026-12-17T08:29:00+0100", "arrival": "2026-12-17T07:50:00+0100"}}},
+            # BOB Lauterbrunnen 08:34 ausgefallen
+            {"operator": "BOB", "to": "Lauterbrunnen", "cancelled": True,
+             "stop": {"departure": "2026-12-17T08:34:00+0100", "delay": None}},
+        ]}
+        routes = update.parse_transit_board(board, now)
+        self.assertEqual(routes["gr"], {"st": "delay", "delay": 25, "dep": "08:04"})
+        self.assertEqual(routes["lb"], {"st": "cancel", "dep": "08:34", "n": 1})
+
+        # Ungepaarte prognosis.arrival ohne arrival darf keine falsche Verspätung erzeugen
+        ok_board = {"stationboard": [
+            {"operator": "BOB", "to": "Grindelwald", "cancelled": False,
+             "stop": {"departure": "2026-12-17T08:34:00+0100", "arrival": None, "delay": 0,
+                      "prognosis": {"departure": "2026-12-17T08:34:00+0100", "arrival": "2026-12-17T08:20:00+0100"}}},
+        ]}
+        self.assertEqual(update.parse_transit_board(ok_board, now), {"gr": {"st": "ok"}, "lb": {"st": "ok"}})
+
+        with self.assertRaises(ValueError):
+            update.parse_transit_board({}, now)
+
+    def test_parse_warnings_point_in_poly_and_filters(self):
+        now = dt.datetime(2026, 12, 17, 8, 0, tzinfo=dt.timezone.utc)
+        # Rechteck rund um Jungfrau (lon 7.80..8.15, lat 46.50..46.72) im CAP-Format "lat,lon"
+        poly_jf = "46.50,7.80 46.50,8.15 46.72,8.15 46.72,7.80 46.50,7.80"
+        feed = {"warnings": [
+            {"alert": {"status": "Actual", "msgType": "Alert", "info": [
+                {"language": "en", "headline": "Wind warning", "onset": "2026-12-17T06:00:00Z", "expires": "2026-12-17T18:00:00Z",
+                 "parameter": [{"valueName": "awareness_level", "value": "3; orange; Severe"}, {"valueName": "awareness_type", "value": "1; Wind"}],
+                 "area": [{"polygon": [poly_jf]}]},
+                {"language": "de", "headline": "Sturmwarnung", "onset": "2026-12-17T06:00:00Z", "expires": "2026-12-17T18:00:00Z",
+                 "parameter": [{"valueName": "awareness_level", "value": "3; orange; Severe"}, {"valueName": "awareness_type", "value": "1; Wind"}],
+                 "area": [{"polygon": [poly_jf]}]},
+            ]}},
+            # Tieflagen-Warnung mit String-Ceiling (< 950 m) wird ebenfalls ausgefiltert
+            {"alert": {"status": "Actual", "msgType": "Alert", "info": [
+                {"language": "de", "headline": "Strassenglätte", "onset": "2026-12-17T06:00:00Z", "expires": "2026-12-17T18:00:00Z",
+                 "parameter": [{"valueName": "awareness_level", "value": "2; yellow"}, {"valueName": "awareness_type", "value": "2; snow-ice"}],
+                 "area": [{"altitude": "0.0", "ceiling": "800.0", "polygon": poly_jf}]},
+            ]}},
+            # Zweite Meldung mit gleicher Signatur, aber längerem Endzeitpunkt (wird zusammengeführt)
+            {"alert": {"status": "Actual", "msgType": "Alert", "info": [
+                {"language": "de", "headline": "Sturmwarnung", "onset": "2026-12-17T06:00:00Z", "expires": "2026-12-17T22:00:00Z",
+                 "parameter": [{"valueName": "awareness_level", "value": "3; orange; Severe"}, {"valueName": "awareness_type", "value": "1; Wind"}],
+                 "area": [{"polygon": poly_jf}]},
+            ]}},
+            # Lawinen (Typ 9) und abgelaufene Warnungen werden ausgefiltert
+            {"alert": {"status": "Actual", "msgType": "Alert", "info": [
+                {"language": "de", "headline": "Lawinen", "onset": "2026-12-17T06:00:00Z", "expires": "2026-12-17T18:00:00Z",
+                 "parameter": [{"valueName": "awareness_level", "value": "3; orange"}, {"valueName": "awareness_type", "value": "9; Avalanches"}],
+                 "area": [{"polygon": [poly_jf]}]},
+            ]}},
+            {"alert": {"status": "Actual", "msgType": "Alert", "info": [
+                {"language": "de", "headline": "Alt", "onset": "2026-12-15T06:00:00Z", "expires": "2026-12-16T18:00:00Z",
+                 "parameter": [{"valueName": "awareness_level", "value": "3; orange"}, {"valueName": "awareness_type", "value": "1; Wind"}],
+                 "area": [{"polygon": [poly_jf]}]},
+            ]}},
+        ]}
+        res = update.parse_warnings(feed, now)
+        self.assertEqual(set(res["areas"].keys()), {"gw", "fi", "mu"})
+        self.assertEqual(len(res["areas"]["gw"]), 1)
+        self.assertEqual(res["areas"]["gw"][0]["h"], "Sturmwarnung")
+        self.assertEqual(res["areas"]["gw"][0]["lvl"], 3)
+        self.assertEqual(res["areas"]["gw"][0]["t"], "wind")
+        self.assertEqual(res["areas"]["gw"][0]["to"], "2026-12-17T22:00:00+00:00")
+        self.assertNotIn("ad", res["areas"])
+        with self.assertRaises(ValueError):
+            update.parse_warnings({}, now)
+
+    def test_security_and_radar_hardening(self):
+        import base64
+        import os
+        import struct
+        import tempfile
+        import zlib
+        # 1. Begrenzte HDF5-Dekomprimierung: überlanger Zlib-Stream wird abgelehnt
+        bomb = b"\x89HDF\r\n\x1a\n" + zlib.compress(b"\x00" * (710 * 640 * 8 + 4096))
+        with self.assertRaises(ValueError):
+            update._extract_rzc_grid(bomb)
+        # 2. STAC-href Validierung: nur https://*.geo.admin.ch ohne Zugangsdaten
+        self.assertTrue(update._valid_geo_href("https://data.geo.admin.ch/ch.meteoschweiz.ogd-radar-precip/x.h5"))
+        self.assertFalse(update._valid_geo_href("http://data.geo.admin.ch/x.h5"))
+        self.assertFalse(update._valid_geo_href("https://evil.example/x.h5"))
+        self.assertFalse(update._valid_geo_href("https://geo.admin.ch.evil.example/x.h5"))
+        self.assertFalse(update._valid_geo_href("https://user:pass@data.geo.admin.ch/x.h5"))
+        # 3. 4-Bit-indiziertes PNG (Bit-Tiefe 4, Farbtyp 3)
+        png = update._encode_png_indexed(4, 2, bytes([0, 1, 2, 12, 9, 0, 5, 8]))
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+        w, h, bd, ct = struct.unpack(">IIBB", png[16:26])
+        self.assertEqual((w, h, bd, ct), (4, 2, 4, 3))
+        # 4. parse_radar lehnt ungültige STAC-hrefs ab und verwirft manipulierte prev_frames
+        now = dt.datetime(2026, 12, 15, 13, 50, tzinfo=dt.timezone.utc)
+        bad_stac = {"assets": {"rzc263491340vl.001.h5": {"href": "https://evil.example/x.h5"}}}
+        with patch.object(update, "get", return_value=Mock(json=lambda: bad_stac)):
+            with self.assertRaises(ValueError):
+                update.parse_radar(now)
+        good_h5 = b"\x89HDF\r\n\x1a\n" + zlib.compress(struct.pack(f">{710 * 640}d", *([0.0] * (710 * 640))))
+        good_stac = {"assets": {"rzc263491340vl.001.h5": {"href": "https://data.geo.admin.ch/x.h5"}}}
+        ts = update._rzc_ts("rzc263491340vl.001.h5")
+        bad_prev = [{"t": ts, "fc": False, "img": "data:image/svg+xml;base64,PHN2Zz4=", "at": {}}]
+        with patch.object(update, "get", side_effect=lambda u, **kw: Mock(json=lambda: good_stac, content=good_h5)):
+            got = update.parse_radar(now, prev_frames=bad_prev)
+        self.assertEqual(got["frames"][0]["img"], "")  # manipulierter Frame nicht übernommen
+        # 6. get() lehnt http://, HTTPS->HTTP-Redirects und zu grosse Antworten ab
+        with self.assertRaises(ValueError):
+            update.get("http://example.test/x")
+        bad_redir = Mock(url="http://downgraded.test/x", raise_for_status=Mock(), close=Mock())
+        with patch.object(update.SESSION, "get", return_value=bad_redir):
+            with self.assertRaises(ValueError):
+                update.get("https://example.test/x")
+        huge = Mock(url="https://example.test/x", raise_for_status=Mock(), close=Mock(), iter_content=lambda chunk_size=65536: [b"x" * 2048])
+        with patch.object(update.SESSION, "get", return_value=huge):
+            with self.assertRaises(ValueError):
+                update.get("https://example.test/x", max_bytes=1024)
+        # 5. Initialer Lauf ohne Anlagedaten & ohne gültiges prev.json bricht ab ohne OUT zu schreiben
+        with tempfile.TemporaryDirectory() as d:
+            prev, out = os.path.join(d, "prev.json"), os.path.join(d, "out.json")
+            with open(prev, "w", encoding="utf-8") as f:
+                f.write("[]")  # ungültiges Nicht-Dict prev.json
+            with patch.dict(os.environ), patch.object(update, "PREV", prev), patch.object(update, "OUT", out), \
+                    patch.object(update, "get", side_effect=RuntimeError("down")), \
+                    patch.object(update, "parse_meteoswiss", side_effect=RuntimeError("down")), \
+                    patch.object(update, "parse_radar", side_effect=RuntimeError("down")), \
+                    patch.object(update, "transit_window", return_value=False):
+                os.environ.pop("GITHUB_OUTPUT", None)
+                with self.assertRaises(RuntimeError):
+                    update.main()
+            self.assertFalse(os.path.exists(out))
 
 
 if __name__ == "__main__":

@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -25,6 +23,8 @@ jobs:
       changed: ${{ steps.build.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -32,7 +32,12 @@ jobs:
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt
       - name: Letzten Stand holen (Fallback)
-        run: curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data.json" -o prev.json || echo "{}" > prev.json
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          curl -fsSL --proto =https --proto-redir =https --retry 3 --max-time 20 --max-filesize 15728640 "https://corelifts.joelz.ch/data.json" -o prev.json \
+            || curl -fsSL --proto =https --proto-redir =https --retry 3 --max-time 20 --max-filesize 15728640 "https://${REPO%%/*}.github.io/${REPO#*/}/data.json" -o prev.json \
+            || echo "{}" > prev.json
       - name: Daten bauen
         id: build
         env:
@@ -42,10 +47,8 @@ jobs:
           # App-Tests nur bei Codeänderungen, damit sie nie eine Datenaktualisierung aufhalten
           if [ "$GITHUB_EVENT_NAME" = push ]; then node --test tests/app.test.mjs; fi
           mkdir -p site
-          cp -r index.html manifest.json sw.js assets site/
+          cp -r index.html manifest.json sw.js CNAME assets site/
           python scripts/update.py site/data.json
-      - if: ${{ steps.build.outputs.changed == 'true' || github.event_name == 'push' }}
-        uses: actions/configure-pages@v5
       - if: ${{ steps.build.outputs.changed == 'true' || github.event_name == 'push' }}
         uses: actions/upload-pages-artifact@v3
         with:
@@ -55,9 +58,13 @@ jobs:
     needs: build
     if: ${{ needs.build.outputs.changed == 'true' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/configure-pages@v5
       - id: deployment
         uses: actions/deploy-pages@v4

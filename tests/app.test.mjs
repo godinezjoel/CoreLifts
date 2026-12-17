@@ -1,6 +1,7 @@
 // Tests für die Logik in index.html und sw.js. Nur Node-Bordmittel: node --test tests/app.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import vm from "node:vm";
 
@@ -16,13 +17,14 @@ function pick(name) {
   assert.ok(src, `${name} nicht in index.html gefunden`);
   return src[0];
 }
-const NAMES = ["WORD", "CENTERS", "esc", "st", "clamp01", "smooth", "sunAlt", "HOUR", "zh", "toMin", "nowMin", "hrTag", "old", "timeTxt", "pisteIndex",
-  "itemsOf", "JF_API", "JF_ST", "parseLive", "overlay", "isOut", "isDark", "applyHours", "derive", "rainNote", "chkMs", "stMs"];
+const NAMES = ["WORD", "CENTERS", "esc", "safePng", "st", "clamp01", "smooth", "sunAlt", "HOUR", "zh", "toMin", "HM_FMT", "nowMin", "hrTag", "old", "timeTxt", "pisteIndex",
+  "itemsOf", "JF_API", "JF_ST", "parseLive", "overlay", "isOut", "isDark", "applyHours", "derive", "rainNote", "chkMs", "stMs", "parseArch",
+  "PARKS", "nextDay", "inSeason", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast"];
 
 function app(now, data = {}, live = null, cur = "gw") {
   let t = Date.parse(now);
   class Clock extends Date { constructor(...a) { super(...(a.length ? a : [t])); } static now() { return t; } }
-  const ctx = { Date: Clock, Intl, Math, JSON, Object, Number, String, Set, structuredClone, assert };
+  const ctx = { Date: Clock, Intl, Math, JSON, Object, Number, String, Set, URL, structuredClone, assert };
   vm.createContext(ctx);
   const src = NAMES.map(pick).join("\n").replace(/^const (\w+)=/gm, "var $1=");
   vm.runInContext(`var R=${JSON.stringify(data)},LIVE=${JSON.stringify(live)},D=null,sig="",cur=${JSON.stringify(cur)};const areaD=()=>D?.lifts?.areas?.[cur]||{};${src}`, ctx);
@@ -34,18 +36,25 @@ const data = (gw, x = {}) => ({ fetched: "2026-12-16T11:00:00+00:00", lifts: { t
 const show = (now, a, live, x) => { const c = app(now, data(a, x), live); vm.runInContext("derive()", c); return c.D.lifts.areas.gw; };
 const states = a => a.groups[0].items.map(x => x.s).join("");
 
-test("Anlagen schliessen zur letzten Bergfahrt, Pisten eine Stunde nach dem Gebiet", () => {
-  const a = () => area([lift("chair", "chair", { from: "09:00", to: "16:00" }), lift("cable", "cable", { from: "08:15", to: "16:30", up: "16:15" }), lift("rail", "rail")], [{ n: "1 A", s: "o" }]);
+test("Anlagen und Snowparks schliessen zur letzten Bergfahrt, Pisten eine Stunde nach dem Gebiet", () => {
+  const a = () => area(
+    [lift("chair", "chair", { from: "09:00", to: "16:00" }), lift("cable", "cable", { from: "08:15", to: "16:30", up: "16:15" }), lift("rail", "rail")],
+    [{ n: "1 A", s: "o" }],
+    { sections: { Pisten: [{ n: "1 A", s: "o" }], Parks: [{ n: "Park Oberjoch", s: "o" }] } },
+  );
   const noon = show("2026-12-16T12:00:00+01:00", a());
   assert.equal(states(noon), "ooo");
   assert.deepEqual([...noon.lifts], [3, 3]);
+  assert.equal(noon.sections.Parks[0].s, "o");
   assert.equal(states(show("2026-12-16T16:10:00+01:00", a())), "coo");
   const late = show("2026-12-16T16:20:00+01:00", a());
   assert.equal(states(late), "cco");
   assert.deepEqual([...late.lifts], [1, 3]);
   assert.equal(late.sections.Pisten[0].s, "o");
+  assert.equal(late.sections.Parks[0].s, "c");
   const night = show("2026-12-16T17:20:00+01:00", a());
   assert.equal(night.sections.Pisten[0].s, "c");
+  assert.equal(night.sections.Parks[0].s, "c");
   assert.deepEqual([...night.km], [0, 102]);
 });
 
@@ -178,6 +187,101 @@ test("Regentext nennt zuerst heute, dann den richtigen Tag", () => {
   assert.equal(note(dry, [{ d: "2026-12-16", r: 5 }]), "");
 });
 
+test("ÖV-Störungswarnung (BOB) gilt nur morgens 06:00–10:30, frisch (<60 min), inkl. Wengen/Lauterbrunnen", () => {
+  const T = { active: true, ts: "2026-12-17T06:50:00Z", routes: { gr: { st: "delay", delay: 14, dep: "08:04" }, lb: { st: "cancel", dep: "08:34", n: 1 } } };
+  const c8 = app("2026-12-17T08:00:00+01:00");
+  // gw prüft Grindelwald + Lauterbrunnen (Ausfall schlägt Verspätung)
+  assert.match(c8.transitAlert("gw", T).short, /BOB Lauterbrunnen: Ausfall/);
+  assert.match(c8.transitAlert("fi", T).short, /BOB Grindelwald: \+14 min/);
+  assert.match(c8.transitAlert("mu", T).short, /BOB Lauterbrunnen: Ausfall/);
+  assert.equal(c8.transitAlert("ad", T), null);
+  // Veralteter Cache vom Vortag oder >60 min darf nie angezeigt werden
+  assert.equal(c8.transitAlert("fi", { ...T, ts: "2026-12-16T06:50:00Z" }), null);
+  assert.equal(app("2026-12-17T10:45:00+01:00").transitAlert("gw", T), null);
+  assert.equal(app("2026-12-17T05:30:00+01:00").transitAlert("mu", T), null);
+});
+
+test("Wetterwarnungen filtern abgelaufene Meldungen und Gebietsschliessung ignoriert ÖV-Zubringer & Vorbereitung", () => {
+  const c = app("2026-12-17T11:00:00+01:00");
+  const W = { areas: { gw: [
+    { lvl: 2, t: "snow", h: "Schnee", from: "2026-12-17T14:00:00Z", to: "2026-12-17T18:00:00Z" },
+    { lvl: 3, t: "wind", h: "Sturm", from: "2026-12-17T08:00:00Z", to: "2026-12-17T16:00:00Z" },
+    { lvl: 4, t: "wind", h: "Alt", to: "2026-12-17T08:00:00Z" },
+  ] } };
+  const ws = c.activeWarnings("gw", W);
+  assert.equal(ws.length, 2);
+  assert.equal(ws[0].h, "Sturm");
+  assert.equal(c.warnLive(ws[0]), true);
+  assert.equal(c.warnLive(ws[1]), false);
+
+  // Skigebiet mit laufender Tal-Bahn (rail/ÖV), aber 0 offenen Skiliften -> geschlossen!
+  const stormMu = {
+    lifts: [2, 10], hours: ["06:25", "23:00"], season: ["01.12.2026", "15.04.2027"],
+    groups: [{ g: "Bahnen", items: [
+      { n: "Lauterbrunnen – Grütschalp", k: "cable", s: "o", from: "06:25", to: "22:00" },
+      { n: "Grütschalp – Mürren", k: "rail", s: "o", from: "06:35", to: "22:15" },
+      { n: "Maulerhubel", k: "chair", s: "c", from: "09:00", to: "16:00" },
+      { n: "Kandahar", k: "chair", s: "c", from: "09:00", to: "16:00" },
+    ] }],
+  };
+  assert.equal(c.areaClosed("mu", stormMu), true);
+  // 06:50 vor Skibetrieb -> nicht geschlossen melden!
+  assert.equal(app("2026-12-17T06:50:00+01:00").areaClosed("mu", stormMu), false);
+  // Vorbereitung ("p") -> nicht geschlossen
+  const prepMu = structuredClone(stormMu);
+  prepMu.groups[0].items[2].s = "p";
+  assert.equal(c.areaClosed("mu", prepMu), false);
+  // Fehlerhafter/veralteter Feed -> nicht fälschlich als geschlossen melden
+  assert.equal(c.areaClosed("mu", stormMu, Date.parse("2026-12-17T11:00:00+01:00"), { fail: true }), false);
+  assert.equal(c.areaClosed("mu", stormMu, Date.parse("2026-12-17T11:00:00+01:00"), { chkMs: Date.parse("2026-12-17T06:00:00+01:00") }), false);
+  // Vorsaison-Wochenendbetrieb (Lifte offen vor offiziellem Saisonstart) zählt als aktiv für Prognosen, aber nicht als geschlossen wenn zu
+  const preOpen = { season: ["19.12.2026", "29.03.2027"], groups: [{ g: "Sessel", items: [{ n: "Oberjoch", k: "chair", s: "o" }] }] };
+  const preClosed = { season: ["19.12.2026", "29.03.2027"], groups: [{ g: "Sessel", items: [{ n: "Oberjoch", k: "chair", s: "c" }] }] };
+  assert.equal(c.inSeason(preOpen), true);
+  assert.equal(c.inSeason(preClosed), false);
+  // Sommer ohne Saisondaten -> nicht geschlossen
+  assert.equal(app("2026-07-15T11:00:00+02:00").areaClosed("mu", { ...stormMu, season: null }), false);
+});
+
+test("Lift-Windprognose nutzt korrekte Sturm-Stunde, Live-Wind, Mittelstation und DST-sicheres nextDay", () => {
+  const c = app("2026-12-17T10:00:00+01:00");
+  assert.equal(c.nextDay("2026-03-28"), "2026-03-29");
+  assert.equal(c.nextDay("2026-03-31"), "2026-04-01");
+  const hrs = [];
+  for (let h = 0; h < 48; h++) hrs.push([h < 24 ? "2026-12-17" : "2026-12-18", h % 24]);
+  const gTop = Array(48).fill(25), gMid = Array(48).fill(20);
+  gTop[11] = 56; // 11h moderat (>= mod 50)
+  gTop[15] = 80; // 15h Sturm (>= hi 70)
+  gTop[24 + 11] = 82; // Morgen 11h Sturm
+  const C = { ok: true, n: 48, at: j => hrs[j], S: [{ g: gTop, w: gTop.map(x => x * 0.6) }, { g: gMid, w: gMid.map(x => x * 0.6) }] };
+  // Exponierte Gipfelbahn: Sturm erst ab 15h (nicht 11h!)
+  const cable = c.liftRisk({ n: "Birg - Schilthorn", k: "cable", s: "o" }, C, null);
+  assert.equal(cable.lvl, 2);
+  assert.equal(cable.tag, "Sturm ab 15h");
+  // Aktiver Live-Sturm (>70 km/h) -> sofort "Betrieb fraglich", nicht "Sturm ab 15h"
+  const liveStorm = c.liftRisk({ n: "Birg - Schilthorn", k: "cable", s: "o" }, C, { vmax: 23, elev: 2996 });
+  assert.equal(liveStorm.tag, "Betrieb fraglich");
+  // Geschützter Tal-Skilift nutzt Mittelstation (gMid=20) -> kein Fehlalarm durch 3000-m-Wind
+  assert.equal(c.liftRisk({ n: "Allmiboden", k: "drag", s: "o" }, C, { vmax: 23, elev: 2996 }), null);
+  // Geschlossene Anlage nach Betriebsschluss (z=1) -> kein Tag
+  assert.equal(c.liftRisk({ n: "Birg - Schilthorn", k: "cable", s: "c", z: 1 }, C, null), null);
+  // Bahn (rail) bleibt unkritisch
+  assert.equal(c.liftRisk({ n: "Wengernalpbahn", k: "rail", s: "o" }, C, null), null);
+  const fc = c.areaWindForecast("mu", C, null);
+  assert.equal(fc.today.lvl, 2);
+  assert.equal(fc.tomorrow.lvl, 2);
+
+  // Snowpark-Regexes filtern strikt nur echte Snowparks (keine Funslopes/Skicross/Glider)
+  const muTracks = ["Snowpark Engetal", "Snowpark Maulerhubel", "Snowpark Winteregg", "Pända Snowpark", "Skicross Maulerhubel"];
+  const mh = c.PARKS.mu.find(x => x.id === "mu-mh"), bg = c.PARKS.mu.find(x => x.id === "mu-bg");
+  assert.deepEqual(muTracks.filter(n => mh.m.test(n)), ["Snowpark Maulerhubel", "Pända Snowpark"]);
+  assert.deepEqual(muTracks.filter(n => bg.m.test(n)), ["Snowpark Engetal"]);
+  const fiTracks = ["Park Oberjoch", "Lily Fun Slope (Oberjoch)", "Freestyle-Park Gänsböden", "Skicross-Strecke"];
+  assert.deepEqual(fiTracks.filter(n => c.PARKS.fi[0].m.test(n)), ["Park Oberjoch"]);
+  const adTracks = ["Gran Masta Park Brenggen", "Funslope Bühlberg", "Speedmessstrecke Hahnenmoos", "Übungspark Geils"];
+  assert.deepEqual(adTracks.filter(n => c.PARKS.ad[0].m.test(n)), ["Gran Masta Park Brenggen"]);
+});
+
 // ---------- Service Worker mit nachgebildetem Cache und Netz
 async function sw({ saved, url, page, net, quota }) {
   const root = "http://x/CoreLifts/", store = new Map(Object.entries(saved || {}));
@@ -225,4 +329,49 @@ test("Karten: gespeicherte sofort, sonst lieber die Vorversion als keine", async
   assert.equal(await sw({ url, saved: old, net: async () => new Response("neu") }), "neu");
   assert.equal(await sw({ url, saved: old, net: hang }), "v25");
   assert.equal(await sw({ url, saved: old, net: off }), "v25");
+});
+
+test("CSP-Hashes passen zu allen Script-Blöcken und keine Inline-Event-Handler", () => {
+  const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+  assert.ok(csp, "CSP-Meta-Tag fehlt");
+  const expected = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    m => `'sha256-${crypto.createHash("sha256").update(m[1], "utf8").digest("base64")}'`
+  );
+  assert.equal(expected.length, 2);
+  for (const h of expected) assert.ok(csp[1].includes(h), `CSP-Hash ${h} fehlt oder veraltet`);
+  assert.ok(csp[1].includes("worker-src 'self'"), "CSP muss worker-src 'self' für sw.js erlauben");
+  assert.ok(!/\son(?:load|error|click|input|change)=/i.test(html), "Keine Inline-Event-Handler erlaubt");
+});
+
+test("Sicherheits-Validierungen: safePng, parseArch und Prototype-Schutz", () => {
+  const c = app("2026-12-17T10:00:00+01:00");
+  assert.equal(c.safePng("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(c.safePng("data:image/svg+xml;base64,PHN2Zz4="), "");
+  assert.equal(c.safePng("javascript:alert(1)"), "");
+  assert.equal(c.safePng('data:image/png;base64,AA" onerror="x'), "");
+  assert.equal(c.safePng(null), "");
+  assert.ok(c.parseArch("https://storage.roundshot.com/cams/123/2026-12-17/10-20-00/2026-12-17-10-20-00_optional.jpg?k=1"));
+  assert.equal(c.parseArch("http://storage.roundshot.com/cams/123/2026-12-17/10-20-00/2026-12-17-10-20-00_optional.jpg"), null);
+  assert.equal(c.parseArch("https://roundshot.com.evil.example/cams/123/2026-12-17/10-20-00/2026-12-17-10-20-00_optional.jpg"), null);
+  assert.equal(c.parseArch('https://storage.roundshot.com/cams/123/2026-12-17/10-20-00/2026-12-17-10-20-00_optional.jpg?"'), null);
+  assert.equal(c.st("__proto__"), "c");
+  assert.equal(c.st("constructor"), "c");
+  const live = c.parseLive({ resorts: [{ resort: { id: "constructor" }, lifts: [{ id: "x", status: "toString" }] }] }, 1);
+  assert.deepEqual(Object.keys(live), []);
+});
+
+test("Service Worker löscht keine fremden Caches und cached keine Captive-Portal-HTML für data.json", async () => {
+  const mk = o => { const m = new Map(Object.entries(o)); return { m, keys: async () => [...m.keys()].map(url => ({ url })), match: async q => m.get(q.url || q), put: async (q, r) => void m.set(q.url || q, r) }; };
+  const now = read("sw.js").match(/CACHE = "([^"]+)"/)[1];
+  const all = { "cl-old": mk({}), "other-repo-v1": mk({ "http://x/other/a": "keep" }), [now]: mk({}) };
+  const on = {};
+  let done;
+  vm.runInNewContext(read("sw.js"), { self: { addEventListener: (t, f) => (on[t] = f), clients: { claim: async () => {} } }, caches: { open: async k => all[k], keys: async () => Object.keys(all), delete: async k => delete all[k] }, location: { origin: "http://x" }, URL, Response, Promise, setTimeout });
+  on.activate({ waitUntil: p => (done = p) });
+  await done;
+  assert.ok("other-repo-v1" in all, "Fremder Cache auf derselben Origin muss erhalten bleiben");
+  assert.ok(!("cl-old" in all));
+  // Captive Portal liefert HTTP 200 text/html für data.json -> gespeicherte JSON-Antwort bleibt erhalten
+  const portal = async () => new Response("<html>Login</html>", { status: 200, headers: { "content-type": "text/html" } });
+  assert.equal(await sw({ url: "data.json", saved: { [ROOT + "data.json"]: '{"ok":true}' }, net: portal }), '{"ok":true}');
 });

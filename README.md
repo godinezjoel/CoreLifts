@@ -1,27 +1,60 @@
 # CoreLifts
 
-Schnelle Handy-Übersicht, welche Bahnen in **Grindelwald-Wengen**, **Grindelwald-First**, **Mürren-Schilthorn** und **Adelboden-Lenk** offen sind, mit Karte (Zoom mit zwei Fingern), echten Bahn- und Pistenlinien, Wetter mit Vorhersage, gemessenen Schneehöhen und Webcams.
+Schnelle, serverlose Handy-Übersicht für **Grindelwald-Wengen**, **Grindelwald-First**, **Mürren-Schilthorn** und **Adelboden-Lenk** — mit interaktiver 2.5D-Panoramakarte, Live-Lift- und Pistenstatus, MeteoSwiss-Wetter & 1-km-Radar, SLF-Schneedaten, Sturm-/ÖV-Warnungen, Snowparks und 360°-Webcams.
 
-**App:** https://godinezjoel.github.io/CoreLifts/ (auf dem iPhone: Teilen → Zum Home-Bildschirm)
+**App:** https://corelifts.joelz.ch/ *(iPhone: Teilen → Zum Home-Bildschirm)*
 
-## Wie es funktioniert
-- Keine Datenbank, kein Server. Ein GitHub-Actions-Job (`.github/workflows/update.yml`) läuft tagsüber (geplant alle 15 Minuten),
-  holt die Daten serverseitig, schreibt `data.json` und deployt sie mit `index.html` auf GitHub Pages.
-- **Anlagenstatus:** Live-JSON der Jungfraubahnen sowie Live-Daten von `adelboden-lenk.ch` für das Hauptgebiet Adelboden-Lenk. Den Jungfrau-Status holt die App zusätzlich direkt (beim Öffnen und alle 3 Minuten). Nach Betriebsschluss gelten Anlagen als geschlossen.
-- **Schnee/Wind:** SLF Measurement API, automatische IMIS-Stationen (gleiche Messwerte wie WhiteRisk), CC BY 4.0. Stationen im Kartenbild sind als Schneeflocke markiert (Positionen: `python scripts/panorama.py stations`).
-- **Wetter:** MeteoSwiss Open Data, Lokalprognosen (`data.geo.admin.ch`, Sammlung `ch.meteoschweiz.ogd-local-forecasting`), dieselben Prognosen wie in der MeteoSwiss-App. Pro Gebiet ein paar Orte von oben am Berg bis unten im Tal (Männlichen hat keinen Prognosepunkt, für First dient Oberläger 2 km daneben). Angezeigt: laufende Stunde, die nächsten 24 Stunden, 7 Tage, Wind und Niederschlagsradar (letzte 2 Stunden und Prognose). Ein Prognoselauf wird rund 3 Stunden lang wiederverwendet; geladen werden per HTTP-Range nur die nötigen Teile der ~33 MB grossen Dateien. Quelle: MeteoSwiss.
-- **Webcams:** Bilder der Jungfraubahnen, Schilthornbahn und Adelboden-Lenk über Roundshot (`backend.roundshot.com/cams/<id>/optional`) und Feratel, mit 360°-Vollbildansicht. Vorschaubilder laden, sobald die Karte steht; der Zeitregler zeigt 360°-Bilder von heute.
-- Fällt eine Quelle aus, bleibt der letzte gute Stand stehen und die App zeigt eine Warnung. Sind Wetter oder Lawinenstufe mehrere Stunden alt, steht «Veraltet» mit der Uhrzeit auf der Karte und im Wetter, für Radar und Schneestationen im Wetter. Verliert ein Gebiet plötzlich mehr als die Hälfte seiner Anlagen oder Pisten, gilt bis zu 24 Stunden der letzte vollständige Stand.
-- **Lift-Zähler:** zählt dieselben Anlagen wie die Liste und weicht darum leicht von der offiziellen Zahl der Jungfraubahnen ab.
+## Funktionen
 
-Hinweis: Den Job startet ein externer Timer (cron-job.org, `workflow_dispatch`, alle 15 Minuten von 05:07 bis 21:52) mit einem GitHub-Token, das jährlich erneuert werden muss. Der Zeitplan in GitHub ist nur Reserve: GitHub-Cronjobs sind "best effort" (oft stundenlange Verzögerung) und pausieren nach 60 Tagen ohne Commit im Repo.
+- **Interaktive Panoramakarte (Tag & Nacht):** Echte Lift- und Pistenlinien aus OpenStreetMap auf einem gerenderten 2.5D-Terrain-Panorama pro Gebiet. Betriebszeiten überschreiben veraltete Feed-Meldungen nach Betriebsschluss. Markierungen für SLF-Schneestationen, Webcams und Snowparks (Park Oberjoch, Pända Snowpark, Snowpark Birg, Gran Masta Park).
+- **Wetter & 1-km-Niederschlagsradar:** MeteoSwiss-Lokalprognosen für mehrere Höhenlagen pro Gebiet (24 h Übersicht/Wind/Regen, 7-Tage-Prognose, Windkompass) sowie interaktives 1-km-Radar (-2 h Live + 12 h Regen-/Schnee-Prognose mit Vollbildmodus).
+- **Warnungen & Lift-Windprognose:**
+  - Offizielle **MeteoSwiss-Wetterwarnungen** (via MeteoAlarm CAP, Stufe ≥ 2, ohne Tieflagen-Warnungen) und **SLF-Lawinenbulletin**.
+  - Automatische Erkennung bei komplett **geschlossenem Skigebiet** (z. B. Sturmtag) sowie **Windrisiko-Einschätzung** pro Lift und für heute/morgen anhand von Böen, Exposition und Live-Wind.
+  - **ÖV-Störungswarnung am Morgen (06:00–10:30):** Meldet Zugausfälle oder Verspätungen (≥ 10 min) der BOB ab Interlaken Ost Richtung Grindelwald und Lauterbrunnen.
+- **SLF-Schneedaten:** Automatische IMIS-Stationen und Messfelder (gleiche Werte wie WhiteRisk) mit Gesamtschneehöhe, 24 h / 72 h Neuschnee, 24 h Trend-Sparkline und Lufttemperatur.
+- **Webcams:** Bildbetonte Karten und Vollbild-Viewer für Roundshot (360° drehbar + Tages-Archiv mit Zeitregler) und Feratel (Pinch-/Doppeltipp-Zoom).
+- **Offline-fähig & gehärtet:** Service Worker (`sw.js`) mit Cache-First für versionierte Karten und Captive-Portal-Schutz, `localStorage`-Fallback für Funklöcher am Berg sowie strikte Content-Security-Policy (SHA-256 Script-Hashes, keine Inline-Event-Handler).
 
-## Karte
-Pro Gebiet ein Panorama aus demselben Blickwinkel wie der offizielle Pistenplan (GW von Nordwesten auf die Eiger-Nordwand, First von Süden, Mürren von Osten, Adelboden-Lenk von Norden auf den Wildstrubel). Bild und Linien sind aus echten Daten gerechnet, nur der Blickwinkel ist übernommen.
-- **Linien** (Bahnen, Zahnradbahnen, Pisten mit Schwierigkeit): OpenStreetMap über Overture Maps, gebaut mit `scripts/geo.py` → `data/geo.json`.
-- **Karten**: `scripts/panorama.py` rendert pro Gebiet ein 2.5D-Panorama für Tag und Nacht aus Höhendaten (Terrarium Terrain Tiles) und ESA WorldCover (Wald, Gletscher, Wasser) nach `assets/pano-*.webp` und legt Linien, Orte, Webcams und Schneestationen exakt darüber in `assets/pano-*.json`.
-- Diese Skripte laufen nur bei Bedarf lokal (`pip install numpy scipy pillow requests pyarrow shapely networkx rasterio`), nicht im Actions-Job.
-- Der Live-Status färbt die Linien ein. Haben Abschnitte mit gleicher Pistennummer verschiedene Stände, steht «teilweise» in neutralem Grau.
+## Architektur & Datenpipeline
 
-## Tests
-`python -m unittest discover -s tests` (Datenjob) und `node --test tests/app.test.mjs` (Logik der App und Service Worker, ohne Pakete). Die Python-Tests laufen vor jedem Deploy, die App-Tests bei jeder Codeänderung.
+CoreLifts kommt komplett ohne Backend-Server, Datenbank oder Frontend-Build-Pipeline aus (`index.html`, `sw.js`, `manifest.json`, `assets/`).
+
+Ein GitHub-Actions-Workflow (`.github/workflows/update.yml`) baut `site/data.json` mit `scripts/update.py` und deployt die statischen Dateien auf GitHub Pages (`corelifts.joelz.ch`):
+
+| Quelle | Daten | Abruf-Takt |
+|---|---|---|
+| **Jungfraubahnen Live-JSON** & **adelboden-lenk.ch** | Anlagen, Pisten, Parks, Betriebszeiten, Schneehöhe | jeder Lauf (+ Jungfrau direkt im Browser alle 3 min) |
+| **MeteoSwiss Open Data** (`data.geo.admin.ch`) | Lokalprognosen 48 h / 7 Tage (HTTP-Range auf ~33 MB CSVs) | alle ~3 h |
+| **MeteoSwiss PRECIP Radar** (`rzc` 1 km HDF5 + Prognose) | Radarframes (-2 h) & Prognose (+12 h) als 4-Bit-PNG | neue Frames jeden Lauf |
+| **SLF Measurement API & Bulletin** (CC BY 4.0) | IMIS-Schnee-/Windstationen, Messfelder, Lawinenstufe | Auto 30 min · Messfelder morgens · Bulletin bei `nextUpdate` |
+| **MeteoAlarm CAP** (MeteoSwiss) | Offizielle Naturgefahren-/Sturmwarnungen | alle 30 min |
+| **transport.opendata.ch** (`/v1/stationboard`) | BOB-Abfahrten ab Interlaken Ost (inkl. Ausfälle) | 05:45–10:35 Schweizer Zeit |
+| **Roundshot & Feratel** | Webcam-Bilder & 360°-Tagesarchiv | im Browser erst bei Bedarf |
+
+**Ausfallsicherheit:**
+- Scheitert eine Quelle oder liefert sie leere/fehlerhafte Daten, bleibt der letzte gute Stand aus `prev.json` erhalten und die App zeigt einen Hinweis («Veraltet»).
+- Verliert ein Gebiet plötzlich mehr als die Hälfte seiner Anlagen oder Pisten, gilt bis zu 24 h der letzte vollständige Stand.
+- Bleibt der Dateninhalt unverändert (< 30 min seit letztem Lauf), überspringt CI den GitHub-Pages-Deploy.
+- **Lift-Zähler:** Zählt exakt die Anlagen in der Liste und kann daher leicht von der offiziellen Zahl der Jungfraubahnen abweichen.
+
+> **Zeitplan-Hinweis:** Ein externer Timer (`cron-job.org`, `workflow_dispatch`, alle 15 min von 05:07 bis 21:52) startet den Job zuverlässig; der GitHub-Cron in `update.yml` dient als Reserve.
+
+## Karte & Offline-Generatoren
+
+Pro Gebiet wird ein 2.5D-Panorama aus demselben Blickwinkel wie der offizielle Pistenplan aus offenen Geodaten gerechnet:
+- **Vektordaten (`scripts/geo.py` → `data/geo.json`):** Bahnen, Zahnradbahnen und Pisten (mit Schwierigkeit) aus OpenStreetMap / Overture Maps.
+- **Panoramen (`scripts/panorama.py` → `assets/pano-*.webp` & `assets/pano-*.json`):** Tag-/Nacht-Renderings aus Terrarium Terrain Tiles & ESA WorldCover sowie projizierte Koordinaten für Linien, Orte, Gipfel, Webcams und SLF-Stationen (`python scripts/panorama.py stations`).
+- Die Generatoren laufen nur lokal bei Bedarf (`pip install numpy scipy pillow requests pyarrow shapely networkx rasterio`) — niemals in CI (`requirements.txt` enthält nur `requests`).
+
+## Entwicklung & Tests
+
+```bash
+# Python-Tests (Datenpipeline, Parser, Sicherheits- & Fallback-Guards)
+python -m unittest discover -s tests -v
+
+# App- & Service-Worker-Tests (reine Node-Bordmittel, keine npm-Pakete)
+node --test tests/app.test.mjs
+```
+
+Die Python-Tests laufen vor jedem automatischen Deploy, die Node-Tests (inkl. CSP-Hash-Prüfung) bei jedem Push auf `main`.

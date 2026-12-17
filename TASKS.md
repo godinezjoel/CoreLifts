@@ -4,37 +4,33 @@ Geplante Aufgaben für die Weiterentwicklung von CoreLifts. Jeder Task ist auch 
 
 ## Daten & Features
 
-- [ ] **SBB-API: ÖV-Störungswarnung am Morgen** ([#14](https://github.com/godinezjoel/CoreLifts/issues/14))
-  - Prüfen, ob eine SBB- bzw. Schweizer ÖV-API (z. B. `opentransportdata.swiss`, `transport.opendata.ch`) serverseitig in `scripts/update.py` eingebunden werden kann.
-  - Warnung anzeigen, wenn der Zug ab **Interlaken Ost** Richtung **Grindelwald** oder **Lauterbrunnen** (BOB) ausfällt, stark verspätet ist oder eine Störung hat.
-  - Nur am Morgen während der Anreisezeit aktivieren/anzeigen.
+- [x] **SBB-API: ÖV-Störungswarnung am Morgen** ([#14](https://github.com/godinezjoel/CoreLifts/issues/14))
+  - Serverseitig über `transport.opendata.ch/v1/stationboard` (Interlaken Ost, BOB Richtung Grindelwald & Lauterbrunnen, `showCancelled=1`, 05:45–10:35) eingebunden und morgens (06:00–10:30) auf Karte & Wetter angezeigt.
 
-- [ ] **Wetterwarnungen & Prognose-Algorithmus für Lifte / Gebietsschliessungen** ([#15](https://github.com/godinezjoel/CoreLifts/issues/15))
-  - Prüfen, ob offizielle Wetterwarnungen (z. B. MeteoSwiss Naturgefahren / Sturmwarnungen) angezeigt werden können.
-  - Klarer Hinweis, falls ein Skigebiet komplett geschlossen ist (z. B. wegen Sturm/Wind).
-  - Feingranularen Prognose-Algorithmus entwerfen/evaluieren, der anhand der Wetterdaten (Wind, Böen, Exposition, Niederschlag etc.) berechnet bzw. einschätzt, ob die Lifte heute voraussichtlich öffnen oder geschlossen bleiben.
+- [x] **Wetterwarnungen & Prognose-Algorithmus für Lifte / Gebietsschliessungen** ([#15](https://github.com/godinezjoel/CoreLifts/issues/15))
+  - Offizielle MeteoSwiss-Wetterwarnungen via MeteoAlarm CAP JSON (Stufe ≥ 2, ohne Lawinen/Tieflagen), automatische Gebietsschliessungs-Erkennung (`areaClosed`) und Windrisiko-Prognose pro Lift sowie Tages-/Morgen-Einschätzung (`liftRisk` / `areaWindForecast`).
 
-- [ ] **Instagram Stories der Snowparks (First, Schilthorn, GMP)** ([#18](https://github.com/godinezjoel/CoreLifts/issues/18))
-  - Prüfen, ob und wie Instagram Stories der Parks auf **First**, **Schilthorn** und **GMP (Gran Masta Park)** eingebunden oder angesehen werden können (Machbarkeit, API-/ToS-Grenzen im Zero-Server-Setup, ggf. Alternativen wie Deep-Links).
+- [x] **Snowparks auf der Karte (First, Schilthorn, GMP)** ([#18](https://github.com/godinezjoel/CoreLifts/issues/18))
+  - Instagram-Einbindung bewusst verworfen; stattdessen saubere Snowpark-Marker (Freestyle-Skifahrer-Icon) mit Park-Status & Zubringer-Lift für Park Oberjoch (First), Pända Snowpark & Snowpark Birg (Mürren-Schilthorn) und Gran Masta Park (Adelboden-Lenk).
 
-- [ ] **Genauere Schneedaten prüfen** ([#19](https://github.com/godinezjoel/CoreLifts/issues/19))
-  - Evaluieren, ob noch genauere/detailliertere Schneedaten verfügbar sind (zusätzliche SLF-/IMIS-Stationen, manuelle Stationen, Neuschnee/Höhenstufen/Schneequalität) und sauber in `scripts/update.py` integriert werden können.
+- [x] **Genauere Schneedaten prüfen** ([#19](https://github.com/godinezjoel/CoreLifts/issues/19))
+  - Erweiterte Adelboden-Lenk-BBox (`TRU2`, `LAU2`, `ADE2` als Hauptstation, `TRU1` 3088 m Wind übersprungen) und 72-h-Neuschnee (`hn3`) in `scripts/update.py` sowie im Wetter-Tab und Stations-Detailblatt.
 
 ## UI & UX
 
-- [ ] **Webcam-UI überarbeiten** ([#16](https://github.com/godinezjoel/CoreLifts/issues/16))
-  - Layout, Übersichtlichkeit, Vollbild-/360°-Ansicht und Touch-Bedienung im Webcams-Tab nach `DESIGN.md` verbessern.
+- [x] **Webcam-UI überarbeiten** ([#16](https://github.com/godinezjoel/CoreLifts/issues/16))
+  - Bildbetonte 16:9-Karten ohne Text-Overlay, kompakter Glass-Footer und Full-Bleed-Viewer mit Kamera-Umschalter, 360°-Pan-Indikator, Tages-Archiv und Pinch-/Doppeltipp-Zoom.
 
-- [ ] **Radar-UI überarbeiten (grösser auf dem Handy)** ([#17](https://github.com/godinezjoel/CoreLifts/issues/17))
-  - Niederschlagsradar-Ansicht insbesondere auf mobilen Geräten grösser und übersichtlicher darstellen sowie Bedienung (Timeline/Steuerung) optimieren.
+- [x] **Radar-UI überarbeiten (grösser auf dem Handy)** ([#17](https://github.com/godinezjoel/CoreLifts/issues/17))
+  - Grössere mobile Radar-Bühne, voller Desktop-Kartenbereich, «Jetzt»-Schnellsprung und Vollbild-Modal (`<dialog id="radv">`).
 
 ## Qualität, Infrastruktur & Doku
 
-- [ ] **Security- & Performance-Checks mit Swarm-Agents** ([#20](https://github.com/godinezjoel/CoreLifts/issues/20))
-  - Umfassende Prüfung von Security (XSS/`esc()`, externe Feeds, CSP, GitHub-Actions-Sicherheit) und Performance (Ladezeit, `data.json`-Grösse, Service Worker, 60fps-Gesten, Batterie) mithilfe von Swarm-Agents.
+- [x] **Security- & Performance-Checks mit Subagents** ([#20](https://github.com/godinezjoel/CoreLifts/issues/20))
+  - Strikte CSP mit SHA-256 Script-Hashes (`worker-src 'self'`), XSS-/Redirect-/Prototype-Schutz, gehärtete `sw.js` & CI-Permissions, HTTPS-only + Größenlimits + begrenzte HDF5-Dekomprimierung in `update.py`, Batterie-/Canvas-/Caching-Optimierungen und erweiterte Tests (beide Auditor-Subagents approved).
 
-- [ ] **Custom Domain an `joelz.ch` anbinden** ([#22](https://github.com/godinezjoel/CoreLifts/issues/22))
-  - Eigene URL unter `joelz.ch` für GitHub Pages einrichten (DNS-Records, `CNAME`, HTTPS, Pfade in `manifest.json`, `sw.js`, `.github/workflows/update.yml` und `README.md` prüfen).
+- [x] **Custom Domain an `joelz.ch` anbinden** ([#22](https://github.com/godinezjoel/CoreLifts/issues/22))
+  - `CNAME` (`corelifts.joelz.ch`) angelegt, in `.github/workflows/update.yml` (mit Fallback auf `github.io` für `prev.json`), `index.html` (`canonical`/`og:*`) und `README.md` aktualisiert.
 
-- [ ] **GitHub-Repo `README.md` überarbeiten** ([#21](https://github.com/godinezjoel/CoreLifts/issues/21))
-  - `README.md` aktualisieren und aufwerten (Features, Architektur, neue URL nach Anbindung an `joelz.ch`, ggf. Screenshots).
+- [x] **GitHub-Repo `README.md` überarbeiten** ([#21](https://github.com/godinezjoel/CoreLifts/issues/21))
+  - `README.md` mit neuer URL (`https://corelifts.joelz.ch/`), allen neuen Features, Datenquellen-Tabelle, Architektur und Testbefehlen aktualisiert.
