@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-GD4R9AdXltRZJyrkot+UdM5KUO0KStHEr687BeXRTBU='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-TBSUbGTUAOjVcLcyX0eMGEZA+br1HOcBwYzIxIAp2r4='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -1546,7 +1546,7 @@ function switchArea(a){
  setTimeout(()=>{setArea(a);world.classList.remove("fade");labs.classList.remove("fade")},180);
 }
 function setArea(a){
- started=true;cur=a;sel=null;snSel="";sheetMode=null;shRect=null;wxSt=0;stopRadar();sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
+ started=true;cur=a;sel=null;snSel="";sheetMode=null;shRect=null;wxSt=null;stopRadar();sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
  camKey="";loadPano(a);buildMap();
  const f=fit();setT(f.s,f.tx,f.ty,false);settle();
  renderAll();
@@ -1564,7 +1564,9 @@ $("nav").addEventListener("click",e=>{const b=e.target.closest("button[data-tab]
 addEventListener("keydown",e=>{if(e.key!=="Escape"||camOpen())return;if(app.classList.contains("pk"))closePicker();else if($("wx-menu")&&!$("wx-menu").hidden)closeWxPick();else if(sheet.classList.contains("open"))closeSheet()});
 
 // ---------- Wetter: MeteoSwiss-Lokalprognose, plastische Wetter-Icons & dynamischer Himmel
-const WXA={gw:["eigergletscher","kleinescheidegg","wengen","grindelwald"],fi:["oberlaeger","grindelwald"],mu:["schilthorn","muerren","lauterbrunnen"],ad:["albristhorn","lohnerhuette","adelboden","lenk"]};
+// Startansicht je Gebiet (sonst der höchste Punkt); der höchste Punkt liefert immer den Gipfelwind
+const WXH={fi:"oberlaeger"};
+const WXA={gw:["eigergletscher","kleinescheidegg","wengen","grindelwald"],fi:["schwarzhoren","oberlaeger","grindelwald"],mu:["schilthorn","muerren","lauterbrunnen"],ad:["albristhorn","lohnerhuette","adelboden","lenk"]};
 const SYM=["","sonnig","ziemlich sonnig","teilweise sonnig","wechselnd bewölkt","bedeckt","Aufhellungen, einzelne Regenschauer","Aufhellungen, einzelne Regen- oder Schneeschauer","Aufhellungen, einzelne Schneeschauer","bewölkt, einige Regenschauer","bewölkt, einige Regen- oder Schneeschauer","bewölkt, einige Schneeschauer","Aufhellungen, leicht gewitterhaft","Aufhellungen und gewitterhaft","stark bewölkt, schwacher Regen","stark bewölkt, schwacher Schnee oder Regen","stark bewölkt, schwacher Schnee","stark bewölkt, zeitweise Regen","stark bewölkt, zeitweise Schnee oder Regen","stark bewölkt, zeitweise Schnee","stark bewölkt, anhaltender Regen","stark bewölkt, anhaltender Regen oder Schnee","stark bewölkt, anhaltender Schnee","stark bewölkt, leicht gewitterhaft","stark bewölkt, gewitterhaft","stark bewölkt, stark gewitterhaft","hohe Bewölkung","Hochnebel","Nebel","leicht bewölkt, einzelne Regenschauer","leicht bewölkt, leichter Schneefall","teilweise sonnig, einige Schnee- oder Regenschauer","teilweise sonnig, einige Regenschauer","bewölkt, häufige Regenschauer","bewölkt, häufige Schneeschauer","bedeckt und trocken","teilweise sonnig, gewitterhaft","teilweise sonnig, Gewitter und Schneeschauer","bewölkt, Gewitter und häufige Regenschauer","bewölkt, Gewitter und häufige Schneeschauer","stark bewölkt, leicht gewitterhaft","bewölkt, leicht gewitterhaft","stark bewölkt, Gewitter und häufige Schneeschauer"];
 const SYMN={101:"klar",102:"leicht bewölkt",103:"zum Teil bewölkt",131:"leicht bewölkt, einige Schnee- oder Regenschauer",132:"leicht bewölkt, einige Regenschauer",136:"Aufhellungen, gewitterhaft",137:"leicht bewölkt, Gewitter und Schneeschauer"};
 const WX_CL="M9.5 23H22A4.8 4.8 0 0 0 20.86 13.54A6.1 6.1 0 0 0 8.72 14.67A4.2 4.2 0 0 0 9.5 23Z";
@@ -1616,11 +1618,11 @@ function wxFix(x,o,t0,now){
 function wxCtx(){
  const W=D?.weather;if(!W||W.src!=="MeteoSwiss")return null;
  const t0=Date.parse(W.t0),now=Date.now();
- const S=(WXA[cur]||[]).map(id=>wxFix(W.st?.[id],W.obs?.[id],t0,now)).filter(Boolean);if(!S.length)return null;
+ const ids=(WXA[cur]||[]).filter(id=>W.st?.[id]),S=ids.map(id=>wxFix(W.st[id],W.obs?.[id],t0,now));if(!S.length)return null;
  const n=S[0].t.length,i=Math.ceil((now-t0)/HOUR);
- return{W,S,t0,n,i,ok:i>=0&&i<n,at:k=>zh(t0+(k-1)*HOUR)};
+ return{W,S,t0,n,i,home:Math.max(0,ids.indexOf(WXH[cur])),ok:i>=0&&i<n,at:k=>zh(t0+(k-1)*HOUR)};
 }
-function wxNow(idx=0){const C=wxCtx();if(!C||!C.ok)return null;const x=C.S[idx]||C.S[0];return{t:x.t[C.i],c:x.c[C.i],kind:wxKind(x.c[C.i]),elev:x.elev}}
+function wxNow(idx){const C=wxCtx();if(!C||!C.ok)return null;const x=C.S[idx??C.home]||C.S[0];return{t:x.t[C.i],c:x.c[C.i],kind:wxKind(x.c[C.i]),elev:x.elev}}
 const CENTERS={gw:[7.955,46.595],fi:[8.055,46.650],mu:[7.870,46.560],ad:[7.510,46.463]};
 const RAD_SHORT={gw:"Grindelwald-Wengen",fi:"First",mu:"Mürren",ad:"Adelboden-Lenk"};
 const RAD_CITIES=[["Bern",7.447,46.948],["Zürich",8.541,47.377],["Basel",7.589,47.559],["Luzern",8.309,47.050],["Genf",6.143,46.204],["Chur",9.532,46.851],["Brig",7.988,46.316],["Lugano",8.951,46.004]];
@@ -1913,7 +1915,7 @@ function mapWxLoop(ts){
 }
 function applyAtmo(overrideKind){
  const {night,dusk}=dayPhase();
- const raw=ATMO_P==="snow"||ATMO_P==="night-snow"?"snow":ATMO_P==="rain"?"rain":(overrideKind||wxNow(tab==="weather"?wxSt:0)?.kind||"sun");
+ const raw=ATMO_P==="snow"||ATMO_P==="night-snow"?"snow":ATMO_P==="rain"?"rain":(overrideKind||wxNow(tab==="weather"?wxSt:null)?.kind||"sun");
  let k=raw;
  if(k==="sun"||k==="moon")k=night>0.55?"moon":"sun";
  else if(k==="pday"||k==="pnight")k=night>0.55?"pnight":"pday";
@@ -1952,7 +1954,7 @@ function applyAtmo(overrideKind){
   MWX.last=0;mapWxDraw(0);MWX.raf=requestAnimationFrame(mapWxLoop);
  }else{MWX.kind="";stopMapWx()}
 }
-let wxSt=0,wxMode="ov";
+let wxSt=null,wxMode="ov";
 const RAD_W=360,RAD_H=230;
 const rad={timer:null,idx:0,nowIdx:0,playing:false,full:false,s:1,tx:0,ty:0,pts:new Map(),g0:null,moved:false,lastTap:0};
 function stopRadar(){if(rad.timer){clearInterval(rad.timer);rad.timer=null}rad.playing=false}
@@ -2280,7 +2282,7 @@ function weather(){
   out.innerHTML=`<p class="wempty">${D?"Für dieses Gebiet gibt es gerade keine aktuelle Prognose.":"Wetter lädt …"}</p>`;return;
  }
  const {S,i,n,at}=C;
- if(wxSt>=S.length)wxSt=0;
+ if(wxSt==null||wxSt>=S.length)wxSt=C.home;
  const top=S[wxSt],cCode=top.c?.[i]??S[0].c?.[i],kind=wxKind(cCode);
  applyAtmo(kind);
  const [today]=zh(Date.now()),tom=nextDay(today);
@@ -2393,7 +2395,7 @@ $("wxw").addEventListener("click",e=>{
  if(mBtn){
   wxMode=mBtn.dataset.wxm;
   $("wxw").querySelectorAll("[data-wxm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wxm===wxMode?"true":"false"));
-  const C=wxCtx(),el=$("wx-hrs");if(C&&C.ok&&el)el.innerHTML=hourlyHtml(C,C.S[wxSt]||C.S[0]);
+  const C=wxCtx(),el=$("wx-hrs");if(C&&C.ok&&el)el.innerHTML=hourlyHtml(C,C.S[wxSt??C.home]||C.S[0]);
   return;
  }
  if(e.target.closest("#rad-play")){toggleRadar();return}

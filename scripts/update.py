@@ -45,6 +45,7 @@ MS_POINTS = {
     "kleinescheidegg": (4270, 1, "Kleine Scheidegg", 2060),
     "wengen": (382300, 2, "Wengen", 1277),
     "grindelwald": (381800, 2, "Grindelwald", 1038),
+    "schwarzhoren": (722, 3, "Schwarzhoren", 2928),  # Gipfel 2.2 km von Oberjoch: Wind für exponierte First-Bahnen
     "oberlaeger": (4271, 1, "First (Oberläger)", 1980),
     "schilthorn": (1028, 3, "Schilthorn", 2969),
     "muerren": (4824, 1, "Mürren", 1660),

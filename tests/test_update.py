@@ -1,5 +1,6 @@
 import datetime as dt
 import pathlib
+import re
 import sys
 import unittest
 from unittest.mock import Mock, patch
@@ -445,6 +446,17 @@ class TestUpdate(unittest.TestCase):
         for pt, src in update.WX_OBS.items():
             if src[0] == "smn":
                 self.assertLess(abs(src[3] - update.MS_POINTS[pt][3]), 200)
+
+    def test_app_weather_points_exist(self):
+        html = (pathlib.Path(__file__).resolve().parent.parent / "index.html").read_text(encoding="utf-8")
+        wxa = re.search(r"const WXA=\{(.*?)\};", html).group(1)
+        ids = re.findall(r'"([a-z]+)"', wxa)
+        self.assertIn("schwarzhoren", ids)
+        self.assertEqual(sorted(set(ids)), sorted(update.MS_POINTS))
+        # Je Gebiet zuerst der höchste Punkt: er bestimmt die Windwarnung exponierter Bahnen
+        for area in re.findall(r"\w+:\[(.*?)\]", wxa):
+            el = [update.MS_POINTS[k][3] for k in re.findall(r'"([a-z]+)"', area)]
+            self.assertEqual(el, sorted(el, reverse=True))
 
     def test_bulletin_end_uses_our_regions(self):
         b = [{"regions": [{"regionID": "CH-1242"}], "validTime": {"endTime": "2026-12-17T16:00:00Z"}},

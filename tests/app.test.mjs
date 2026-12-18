@@ -19,7 +19,7 @@ function pick(name) {
 }
 const NAMES = ["WORD", "CENTERS", "esc", "safePng", "st", "clamp01", "smooth", "sunAlt", "HOUR", "zh", "toMin", "HM_FMT", "nowMin", "hrTag", "old", "timeTxt", "pisteIndex",
   "itemsOf", "JF_API", "JF_ST", "parseLive", "overlay", "isOut", "isDark", "applyHours", "derive", "rainNote", "chkMs", "stMs", "parseArch",
-  "PARKS", "nextDay", "inSeason", "TRANSIT_R", "TRANSIT_N", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast", "wxFix"];
+  "PARKS", "nextDay", "inSeason", "TRANSIT_R", "TRANSIT_N", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast", "wxFix", "WXH", "WXA", "wxCtx"];
 
 function app(now, data = {}, live = null, cur = "gw") {
   let t = Date.parse(now);
@@ -382,6 +382,20 @@ test("Sicherheits-Validierungen: safePng, parseArch und Prototype-Schutz", () =>
   assert.equal(c.st("constructor"), "c");
   const live = c.parseLive({ resorts: [{ resort: { id: "constructor" }, lifts: [{ id: "x", status: "toString" }] }] }, 1);
   assert.deepEqual(Object.keys(live), []);
+});
+
+test("First startet bei Oberläger, der Gipfelwind bleibt vorne", () => {
+  const pt = (name, elev) => ({ name, elev, t: Array(48).fill(1), c: Array(48).fill(1), g: Array(48).fill(elev / 50) });
+  const st = { schwarzhoren: pt("S", 2928), oberlaeger: pt("O", 1980), grindelwald: pt("G", 1038) };
+  const ctx = (cur, x = st) => { const c = app("2026-12-18T12:00:00+01:00", {}, null, cur); c.D = { weather: { src: "MeteoSwiss", t0: "2026-12-17T23:00:00Z", st: x } }; return vm.runInContext("wxCtx()", c); };
+  const C = ctx("fi");
+  assert.equal(C.S.map(x => x.name).join(), "S,O,G");
+  assert.equal(C.S[C.home].name, "O");
+  // Alte data.json ohne Gipfel: Oberläger rückt nach vorne und bleibt Startansicht
+  const { schwarzhoren, ...old } = st;
+  assert.equal(ctx("fi", old).home, 0);
+  // Andere Gebiete starten beim höchsten Punkt
+  assert.equal(ctx("mu", { schilthorn: pt("Sch", 2969), muerren: pt("M", 1660) }).home, 0);
 });
 
 test("Messwert ersetzt die Prognose der laufenden Stunde und klingt über 6 h aus", () => {
