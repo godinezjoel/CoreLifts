@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-2+Jlf8fzXeNm/KhIfvTNRByy6R/HYLaLyfLhtm3Jq7k='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-GD4R9AdXltRZJyrkot+UdM5KUO0KStHEr687BeXRTBU='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -280,7 +280,6 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .sum>div{padding:10px 12px;background:var(--tile);border-radius:8px;min-width:0}
 .sum b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:18px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.25}
 .sum b small{font-size:13px;font-weight:500;color:var(--ink-3)}
-.sum .ic{min-height:40px}.sum .ic svg{color:var(--ink-2);margin-right:2px}
 .sum>div>span{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--ink-3)}
 .av{display:inline-grid;place-items:center;min-width:26px;height:24px;padding:0 7px;border-radius:5px;color:#111418;font-size:14px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .av.l4,.av.l5{color:#fff}
@@ -300,17 +299,13 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 #wxb{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;background:rgba(15,23,42,.38);border:1px solid rgba(255,255,255,.24);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff}
 #wxb .wt{display:flex;flex-direction:column;gap:1px;text-align:left}
 #wxb b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+#wxb b small{font-size:11px;font-weight:500;color:rgba(255,255,255,.78)}
 #wxb span{font-size:11px;font-weight:500;color:rgba(255,255,255,.78);white-space:nowrap}
-#stamp.warn{color:#FDE68A}
-#app:not([data-tab=weather]) #stamp{display:none!important}
 .stale{display:flex;align-items:center;justify-content:center;gap:6px;margin:10px auto 0;font-size:13px;font-weight:600;color:#FDE68A}
-#stamp{display:none;height:24px;align-items:center;padding:0 9px;background:rgba(15,23,42,.34);border:1px solid rgba(255,255,255,.24);border-radius:6px;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:auto;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 #app:not([data-tab=map]) #wxb{display:none}
-#app:not([data-tab=map]) #stamp{display:flex}
 #app:not([data-tab=map]) #pick{flex:none;height:44px;max-width:calc(100% - 120px)}
 #app:not([data-tab=map]) #pick .brand{display:none}
 [data-tab=weather] #pick{background:rgba(15,23,42,.26)}
-[data-tab=weather] #stamp{background:rgba(15,23,42,.26)}
 #nav{position:absolute;left:calc(20px + var(--sl));right:calc(20px + var(--sr));bottom:calc(20px + var(--sb));height:64px;display:flex;gap:4px;padding:5px;isolation:isolate;border-radius:32px;background:var(--glass);border:1px solid var(--glass-l);box-shadow:0 10px 30px var(--glass-sh),inset 0 1px 0 var(--glass-hl);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);z-index:20;transition:background .3s ease,border-color .3s ease}
 #nav .ind{position:absolute;left:5px;top:5px;bottom:5px;width:calc((100% - 18px)/3);border-radius:27px;background:var(--ind);box-shadow:inset 0 1px 0 var(--ind-hl);transform:translateX(calc(var(--ti,0) * (100% + 4px)));transition:transform .38s cubic-bezier(.34,1.32,.64,1),background .3s ease;z-index:-1}
 #nav button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:27px;color:rgba(255,255,255,.88);font-size:11px;font-weight:500;transition:color .26s ease}
@@ -380,7 +375,6 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .hero .tb{font-size:86px;line-height:92px;font-weight:200;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-left:22px}
 .hero .cd{font-size:19px;font-weight:500}
 .hero .hl{font-size:15px;font-weight:500;margin-top:3px;font-variant-numeric:tabular-nums;opacity:.94}
-.hero .src{font-size:13px;font-weight:500;margin-top:4px;color:var(--ink-2)}
 .hero .fr{margin-top:10px;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:rgba(15,23,42,.24);border:1px solid rgba(255,255,255,.2);font-size:13px;font-weight:600;text-shadow:none}
 .wc{border-radius:14px;background:rgba(15,23,42,.18);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:14px 16px}
 .wch{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;min-height:24px}
@@ -536,6 +530,7 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .wrow span{font-size:12.5px;color:rgba(255,255,255,.78);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wrow b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;flex:none}
 .wrow b.warn{color:#FDE68A}.wrow b.hi{color:#FECACA}
+.wrow.lv{flex-wrap:wrap}.wrow.lv b{margin-left:auto}
 .wdial{flex:none;width:136px;height:136px}
 @media (max-width:430px){.wcard{gap:10px}.wrow b{font-size:13.5px}.wdial{width:120px;height:120px}}
 /* Schnee & Lawinen inside card */
@@ -552,14 +547,6 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .dr .bar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#93C5FD,#FDE68A)}
 .dr .bar em{position:absolute;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(15,23,42,.4)}
 /* Höhenlagen (tappbar) & SLF-Schneestationen */
-.sbtn{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 32px auto;align-items:center;column-gap:12px;min-height:56px;padding:6px 8px;margin:0 -8px;width:calc(100% + 16px);border-top:1px solid rgba(255,255,255,.14);border-radius:8px;text-align:left;color:#fff;transition:background .15s ease}
-.sbtn:hover{background:rgba(255,255,255,.08)}
-.sbtn[aria-pressed=true]{background:rgba(255,255,255,.14)}
-.sbtn .nm{font-size:15px;font-weight:600;line-height:1.25}
-.sbtn .nm span{display:block;font-size:12px;font-weight:400;color:rgba(255,255,255,.8)}
-.sbtn .vv{text-align:right}
-.sbtn .vv b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
-.sbtn .vv span{display:block;font-size:12px;color:rgba(255,255,255,.82);white-space:nowrap;font-variant-numeric:tabular-nums}
 .snr{display:grid;grid-template-columns:minmax(0,1fr) 44px auto;align-items:center;column-gap:12px;min-height:56px;padding:8px 0;border-top:1px solid rgba(255,255,255,.14)}
 .snr .snm{font-size:14.5px;font-weight:600;line-height:1.25}
 .snr .snm span{display:block;font-size:12px;font-weight:400;color:rgba(255,255,255,.78);font-variant-numeric:tabular-nums}
@@ -747,7 +734,6 @@ function hideSplash(){const s=document.getElementById("splash");if(!s||s.classNa
 <header id="top">
  <button type="button" id="pick" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><span class="pt"><span class="brand">CoreLifts</span><span class="rn" id="rname">Mürren-Schilthorn</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
  <button type="button" id="wxb" aria-label="Wetter anzeigen"></button>
- <span id="stamp"></span>
 </header>
 <nav id="nav" aria-label="Hauptnavigation" style="--ti:0">
  <span class="ind" aria-hidden="true"></span>
@@ -808,7 +794,6 @@ const PL=d=>`var(--p-${Object.hasOwn(PC,d)?d:"intermediate"})`;
 const KIND={gondola:"Gondelbahn",chair:"Sesselbahn",cable:"Luftseilbahn",drag:"Skilift",rail:"Bahn"};
 const AVC={1:"#ccff66",2:"#ffff00",3:"#ff9900",4:"#dc2626",5:"#9a0000"};
 const AVW={1:"Gering",2:"Mässig",3:"Erheblich",4:"Gross",5:"Sehr gross"};
-const AVD={1:"Geringe Lawinengefahr",2:"Mässige Lawinengefahr",3:"Erhebliche Lawinengefahr",4:"Grosse Lawinengefahr",5:"Sehr grosse Lawinengefahr"};
 const avBadge=lv=>Object.hasOwn(AVC,lv)?`<span class="av l${esc(lv)}" style="background:${AVC[lv]}">${esc(lv)}</span><span class="avw">${esc(AVW[lv]||"")}</span>`:"–";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safePng=s=>typeof s==="string"&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s)?s:"";
@@ -819,8 +804,6 @@ const st=s=>Object.hasOwn(WORD,s)?s:"c";
 const mk=s=>`<i class="mk ${st(s)}" aria-hidden="true">${MARK[st(s)]}</i>`;
 const ico=(d,sz=18,sw=2)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const SNOW_P='<path d="M12 2v20M2 12h20M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/>';
-const LIFT_P='<path d="M2.5 6.5l19-4M12 4.5V10M5 10h14v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM5 15h14M12 10v5"/>';
-const PISTE_P='<circle cx="16.5" cy="4.5" r="1.8"/><path d="M3 16.5l16 5c1 .3 1.9 0 2.5-.7M13.5 8l-5 2.5 5 3.5-2.5 5M13.5 8l2.5 3.5h3.5"/>';
 const WARN_P='<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/>';
 const PARK_P='<circle cx="13" cy="4.5" r="1.9"/><path d="M7 7.5l5.5 2 5-2.5M12.5 9.5l-1.5 3.5 4 1.5-1.5 2.6M5 19.5c.8.6 1.8.6 2.7.2l11.6-5.2c.8-.4 1.3-1 1.5-1.7"/>';
 const TRAIN_P='<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 17l-2 4M15 17l2 4M9 14h.01M15 14h.01"/>';
@@ -1446,20 +1429,18 @@ function renderSheet(){
  }else{
   sheetMode="list";
   const ord={o:0,p:1,c:2},its=ITEMS.map((it,i)=>[it,i]).filter(([it])=>it.a===cur),groups=[...new Set(its.map(([it])=>it.g))];
-  const lo=a.lifts||[its.filter(([it])=>it.s==="o").length,its.length],pl=a.sections?.Pisten||[];
   const secs=Object.entries(a.sections||{}).map(([sn,list])=>{
    if(sn!=="Parks")return[sn,list];
    const pks=PARKS[cur]||[];
    return[sn,pks.length?list.filter(x=>pks.some(p=>p.m.test(x.n||""))):[]];
   }).filter(([,list])=>list.length);
-  const rh=resortHours(cur),qual=a.quality&&!/keine/i.test(a.quality)?a.quality:"",sn=seasonTxt(a.season);
+  const qual=a.quality&&!/keine/i.test(a.quality)?a.quality:"",sn=seasonTxt(a.season);
   const closed=areaClosed(cur,a,Date.now(),{fail:liftFail(cur),chkMs:chkMs(cur)}),warns=activeWarnings(cur,D?.warnings),wNow=warns.find(w=>warnLive(w)),wf=areaWindForecast(cur,C,slfW,Date.now(),a);
   const closedBan=closed?`<div class="sh-al hi">${ico(WARN_P,16)}<div><b>Skigebiet derzeit geschlossen</b><span>${wNow?`${esc(wNow.h)}`:wf?.today?.lvl>=1?`Starker Wind (Böen bis ${wf.today.g} km/h)`:"Derzeit sind keine Skilifte in Betrieb."}</span></div></div>`:"";
   const warnBan=!closed&&warns.length?`<div class="sh-al${warns[0].lvl>=3?" hi":""}">${ico(WARN_P,16)}<div><b>${esc(warns[0].h)}</b><span>MeteoSwiss Warnstufe ${esc(warns[0].lvl)}${warnSpan(warns[0])?` · ${esc(warnSpan(warns[0]))}`:""}</span></div></div>`:"";
-  sheet.innerHTML=sheetHead(esc(AREA[cur])+(rh?` · ${esc(rh.txt)}`:"")+(sn?` · ${esc(sn.plain)}`:""),"Anlagen")+
+  sheet.innerHTML=sheetHead(sn?esc(sn.plain):"","Anlagen")+
    closedBan+warnBan+
-   `<div class="sum"><div><b class="ic">${ico(LIFT_P,24,1.75)}<span class="vh">Anlagen offen:</span><span>${esc(lo[0])}<small>/${esc(lo[1])}</small></span></b></div><div><b class="ic">${ico(PISTE_P,24,1.75)}<span class="vh">Pisten offen:</span><span>${a.km?`${esc(a.km[0])}<small>/${esc(a.km[1])} km</small>`:pl.length?`${pl.filter(x=>x.s==="o").length}<small>/${pl.length}</small>`:"–"}</span></b></div>`+
-   `<div><b>${esc(a.snow??"–")}<small> cm</small></b><span>Schnee Berg${a.newsnow?` · +${esc(a.newsnow)} cm neu`:""}${qual?` · ${esc(qual)}`:""}</span></div><div><b>${avBadge(a.aval)}</b><span>${a.aval?`Stufe ${esc(a.aval)}/5 · SLF`:`Lawinengefahr`}</span></div></div>`+
+   `<div class="sum"><div><b>${esc(a.snow??"–")}<small> cm</small></b><span>Schneehöhe Berg${a.newsnow?` · +${esc(a.newsnow)} cm neu`:""}${qual?` · ${esc(qual)}`:""}</span></div><div><b>${avBadge(a.aval)}</b><span>${a.aval?`Stufe ${esc(a.aval)}/5 · SLF`:`Lawinengefahr`}</span></div></div>`+
    (a.info?`<p class="note">${esc(a.info)}</p>`:"")+
    groups.map(g=>`<div class="grp"><h3>${esc(g)}</h3><ul class="ls">${its.filter(([it])=>it.g===g).sort((x,y)=>ord[x[0].s]-ord[y[0].s]).map(([it,i])=>{
     const rk=liftRisk(it,C,slfW,Date.now(),a),rHtml=rk?`<span class="rtag${rk.lvl>=2?" hi":""}">${esc(rk.tag)}</span>`:"";
@@ -1523,7 +1504,7 @@ function chips(){
  const rh=resortHours(cur);
  const hrPart=rh?`<span><b>${esc(rh.soon?`noch ${rh.left} min`:rh.txt)}</b></span>`:"";
  const stTxt=!D?"lädt …":fail?`<span class="warn">Abruf fehlgeschlagen</span>`:ago>75?`<span class="warn">Lifte: Stand ${esc(chkTxt())}</span>`:`Lifte: Stand <b>${esc(chkTxt())}</b>`;
- const parts=[hrPart,a.aval?`<span>Lawinen <b>${esc(a.aval)}</b></span>`:"",(!rh||fail||ago>75)?`<span>${stTxt}</span>`:""].filter(Boolean);
+ const parts=[hrPart,a.aval?`<span>Lawinengefahr <b>${esc(a.aval)}</b></span>`:"",(!rh||fail||ago>75)?`<span>${stTxt}</span>`:""].filter(Boolean);
  $("chip2").innerHTML=`${ico('<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>',13)}${parts.join('<span class="sep"></span>')}`;
  const closed=areaClosed(cur,a,Date.now(),{fail,chkMs:chkMs(cur)}),warns=activeWarnings(cur,D?.warnings),wNow=warns.find(w=>warnLive(w)),C=wxCtx();
  const slfW=slfWindOf(cur),wf=areaWindForecast(cur,C,slfW,Date.now(),a),tr=transitAlert(cur,D?.transit);
@@ -1546,13 +1527,11 @@ function chips(){
  const sn=seasonTxt(a.season),c3=$("chip3");
  if(sn&&!hasAlert){c3.hidden=false;c3.innerHTML=`${ico('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',13)}<span>${sn.html}</span>`}
  else{c3.hidden=true;c3.innerHTML=""}
- const run=runMs(),stale=staleTxt(false),c4=$("chip4");
+ const stale=staleTxt(false),c4=$("chip4");
  c4.hidden=!stale;c4.innerHTML=stale?`${ico(WARN_P,13)}<span>Veraltet: ${esc(stale)}</span>`:"";
- $("stamp").textContent=run?`Wetter: Stand ${timeTxt(run)}`:D?"Keine Wetterdaten":"lädt …";
- $("stamp").classList.toggle("warn",old(run,5));
  $("rname").textContent=AREA[cur];
  const w=wxNow();
- $("wxb").innerHTML=`${w?wxSvg(w.kind,26):wxSvg("cloud",26)}<span class="wt"><b>${w?`${r0(w.t)}°`:"–"}</b><span>${a.snow!=null?`${esc(a.snow)} cm Schnee`:"Schnee –"}</span></span>`;
+ $("wxb").innerHTML=`${w?wxSvg(w.kind,26):wxSvg("cloud",26)}<span class="wt"><b>${w?`${r0(w.t)}°`:"–"}${w?.elev?`<small> ${esc(w.elev)} m</small>`:""}</b><span>${a.snow!=null?`${esc(a.snow)} cm Schnee`:"Schnee –"}</span></span>`;
  $("menu").innerHTML=Object.keys(AREA).map(k=>{const c=counts(k),on=k===cur;
   return `<button type="button" role="menuitemradio" aria-checked="${on}" data-a="${k}"><span class="mt"><b>${esc(AREA[k])}</b><span>${c.l?`${esc(c.l[0])}/${esc(c.l[1])} Lifte offen`:"keine Daten"}${c.km?` · ${esc(c.km[0])}/${esc(c.km[1])} km`:""}</span></span>${ico('<path d="M5 12l5 5L20 7"/>',16,2.2)}</button>`}).join("");
 }
@@ -1641,7 +1620,7 @@ function wxCtx(){
  const n=S[0].t.length,i=Math.ceil((now-t0)/HOUR);
  return{W,S,t0,n,i,ok:i>=0&&i<n,at:k=>zh(t0+(k-1)*HOUR)};
 }
-function wxNow(idx=0){const C=wxCtx();if(!C||!C.ok)return null;const x=C.S[idx]||C.S[0];return{t:x.t[C.i],c:x.c[C.i],kind:wxKind(x.c[C.i])}}
+function wxNow(idx=0){const C=wxCtx();if(!C||!C.ok)return null;const x=C.S[idx]||C.S[0];return{t:x.t[C.i],c:x.c[C.i],kind:wxKind(x.c[C.i]),elev:x.elev}}
 const CENTERS={gw:[7.955,46.595],fi:[8.055,46.650],mu:[7.870,46.560],ad:[7.510,46.463]};
 const RAD_SHORT={gw:"Grindelwald-Wengen",fi:"First",mu:"Mürren",ad:"Adelboden-Lenk"};
 const RAD_CITIES=[["Bern",7.447,46.948],["Zürich",8.541,47.377],["Basel",7.589,47.559],["Luzern",8.309,47.050],["Genf",6.143,46.204],["Chur",9.532,46.851],["Brig",7.988,46.316],["Lugano",8.951,46.004]];
@@ -2030,7 +2009,7 @@ function windDial(speed,dirDeg){
   `<line x1="78" y1="112" x2="78" y2="138" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`+
   `<polygon points="78,147 73,135 83,135" fill="#fff"/>`+
   `</g>`:"";
- return `<svg class="wdial" viewBox="0 0 156 156" aria-hidden="true">`+
+ return `<svg class="wdial" viewBox="0 0 156 156" role="img" aria-label="Wind ${r0(speed)} km/h${dirDeg!=null?` aus ${dirTxt(dirDeg)}`:""}">`+
   ticks+
   `<polygon points="78,3 74.5,10 81.5,10" fill="rgba(255,255,255,.85)"/>`+
   `<g fill="rgba(255,255,255,.82)" font-size="11.5" font-weight="700" text-anchor="middle" dominant-baseline="central">${cards}</g>`+
@@ -2058,7 +2037,7 @@ function hourlyHtml(C,top){
    const wp=Math.min(100,Math.round(((w||0)/maxG)*100)),gp=Math.min(100,Math.round(((g||0)/maxG)*100));
    const gCls=g>=75?" hi":g>=50?" warn":"";
    const rot=d!=null?(d+180)%360:0;
-   hrs+=`<div><span class="h">${hLab}</span><span class="wdir">${d!=null?`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${rot}deg)" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`:""}${esc(dn||"–")}</span><span class="hbar"><span class="hg" style="height:${gp}%"></span><i style="height:${wp}%"></i></span><span class="t">${r0(w)}</span><span class="sub${gCls}">B ${r0(g)}</span></div>`;
+   hrs+=`<div><span class="h">${hLab}</span><span class="wdir">${d!=null?`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${rot}deg)" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`:""}${esc(dn||"–")}</span><span class="hbar"><span class="hg" style="height:${gp}%"></span><i style="height:${wp}%"></i></span><span class="t">${r0(w)}</span><span class="sub${gCls}">Böen ${r0(g)}</span></div>`;
   }else if(wxMode==="pr"){
    const r=top.r?.[k]||0,p=top.p?.[k];
    const rp=r>0?Math.max(10,Math.min(100,Math.round((r/maxR)*100))):0;
@@ -2085,7 +2064,7 @@ function radLiveDesc(f){
  return atV>0?`${atV.toFixed(1)} mm/h · ${isSn?"Schnee":radWord(atV)}`:"Trocken";
 }
 function radLiveText(f){
- return `<span>${esc(AREA[cur])}: <b>${radLiveDesc(f)}</b></span><span>CH max. <b>${f.max?`${f.max.toFixed(1)} mm/h`:"0 mm/h"}</b>${f.cov?` · ${esc(f.cov)}%`:""}</span>`;
+ return `<span>${esc(AREA[cur])}: <b>${radLiveDesc(f)}</b></span>`;
 }
 function syncRadPlay(){
  const ic=rad.playing?RAD_PAUSE_IC:RAD_PLAY_IC,lb=rad.playing?"Radar pausieren":"Radar abspielen";
@@ -2105,7 +2084,7 @@ function setRadarFrame(idx){
  if(bdg){bdg.classList.toggle("fc",!!f.fc);bdg.classList.toggle("past",isPast);bdg.innerHTML=bdgHtml}
  if(nw)nw.hidden=!notNow;
  if(rng)rng.value=String(rad.idx);
- if(lv)lv.innerHTML=p==="radv"?`${radLiveDesc(f)}${f.max?` · CH max. ${f.max.toFixed(1)} mm/h`:""}`:radLiveText(f);
+ if(lv)lv.innerHTML=p==="radv"?radLiveDesc(f):radLiveText(f);
 }
 function toggleRadar(){
  const R=D?.radar,frames=R?.frames||[];if(!frames.length)return;
@@ -2249,7 +2228,7 @@ function openRadarFull(){
   `<div class="rad-stage in" id="radv-stage" aria-label="Niederschlagsradar im Vollbild. Ziehen zum Verschieben, mit zwei Fingern oder Tasten zoomen.">${radWorldHtml("radv",f)}</div>`+
   `<div class="radv-top">`+
    `<button type="button" class="radv-btn" id="radvx" aria-label="Vollbild schliessen">${X_IC}</button>`+
-   `<div class="radv-pill"><div class="radv-meta"><b>${esc(AREA[cur])}</b><span id="radv-live">${radLiveDesc(f)}${f.max?` · CH max. ${f.max.toFixed(1)} mm/h`:""}</span></div></div>`+
+   `<div class="radv-pill"><div class="radv-meta"><b>${esc(AREA[cur])}</b><span id="radv-live">${radLiveDesc(f)}</span></div></div>`+
    `<div class="rad-bar" role="group" aria-label="Radar-Ausschnitt"><button type="button" data-radv="ch" aria-pressed="${!wasArea}">Schweiz</button><button type="button" data-radv="area" aria-pressed="${wasArea}">Gebiet</button></div>`+
   `</div>`+
   `<div class="rad-z radv-z"><button type="button" data-radz="in" aria-label="Radar hineinzoomen">${ico('<path d="M12 5v14M5 12h14"/>',16)}</button><i></i><button type="button" data-radz="out" aria-label="Radar herauszoomen">${ico('<path d="M5 12h14"/>',16)}</button></div>`+
@@ -2329,7 +2308,7 @@ function weather(){
  const ts=run?run.toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Zurich"}):"";
  const flNote=flDiff<=-3?`Wind lässt es ${Math.abs(flDiff)}° kälter wirken.`:flDiff<=-1?"Leichter Windchill spürbar.":"Ähnlich wie die Lufttemperatur.";
  const prNote=rainNote(top.r||[],i,k=>k<n&&at(k),days,today,tom)||(curP>=20?`Aktuell ${r0(curP)}% Regen-/Schneerisiko.`:"Vorerst trocken gemeldet.");
- const slfWindRow=slfW&&slfW.vw!=null?`<div class="wrow"><span>Live ${esc(slfW.name)}</span><b>${Math.round(slfW.vw*3.6)} km/h${slfW.vmax!=null?` · B ${Math.round(slfW.vmax*3.6)}`:""}</b></div>`:"";
+ const slfWindRow=slfW&&slfW.vw!=null?`<div class="wrow lv"><span>Live ${esc(slfW.name)}</span><b>${Math.round(slfW.vw*3.6)} km/h${slfW.vmax!=null?` · Böen ${Math.round(slfW.vmax*3.6)}`:""}</b></div>`:"";
  const snowCard=snowSt.length?`<section class="wc" style="padding-bottom:6px"><div class="wch"><h2>${ico(SNOW_P,14)}Schneestationen (SLF)</h2></div>${snowSt.map(s=>{
   const pct=s.hs>0?Math.max(4,Math.min(100,Math.round(s.hs/maxHs*100))):0;
   const sub=s.hn>=1?(Math.round(s.hn3||0)>Math.round(s.hn)?`+${Math.round(s.hn)} cm · 72h +${Math.round(s.hn3)}`:`+${Math.round(s.hn)} cm neu`):s.hn3>=2?`+${Math.round(s.hn3)} cm / 72h`:s.d24?`${s.d24>0?"+":""}${s.d24} cm / 24h`:"";
@@ -2342,7 +2321,7 @@ function weather(){
   ...warns.map(w=>`<div class="wban${w.lvl>=3?" hi":""}">${ico(WARN_P,18)}<div><b>${esc(w.h)} · Stufe ${esc(w.lvl)}</b><span>Offizielle MeteoSwiss-Warnung${warnSpan(w)?` ${esc(warnSpan(w))}`:""}</span></div></div>`),
  ].filter(Boolean).join("");
  const exposedIts=ITEMS.filter(it=>it.a===cur&&EXPOSED_RE.test(it.n)&&it.k!=="rail").slice(0,4).map(it=>it.n.replace(/\s*\(.*?\)/g,""));
- const liftFcCard=wf&&(wf.today||wf.tomorrow)?`<section class="wc"><div class="wch"><h2>${ico(WIND_P,14)}Lift-Prognose (Wind)</h2><span style="font-size:11.5px;color:rgba(255,255,255,.72)">Einschätzung</span></div>`+
+ const liftFcCard=wf&&(wf.today||wf.tomorrow)?`<section class="wc"><div class="wch"><h2>${ico(WIND_P,14)}Lift-Prognose (Wind)</h2></div>`+
   (wf.today?`<div class="lfc-row"><div><span class="lt">Heute</span><span class="ld">${esc(wf.today.txt)}${wf.today.lvl>=1&&exposedIts.length?` (${esc(exposedIts.join(", "))})`:""}</span></div><span class="lv${wf.today.lvl>=2?" hi":wf.today.lvl===1?" warn":""}">Böen ${wf.today.g} km/h</span></div>`:"")+
   (wf.tomorrow?`<div class="lfc-row"><div><span class="lt">Morgen</span><span class="ld">${esc(wf.tomorrow.txt)}</span></div><span class="lv${wf.tomorrow.lvl>=2?" hi":wf.tomorrow.lvl===1?" warn":""}">Böen ${wf.tomorrow.g} km/h</span></div>`:"")+
   `</section>`:"";
@@ -2352,8 +2331,7 @@ function weather(){
    `<div class="hp-menu" id="wx-menu" role="menu" aria-label="Höhenlage wählen" hidden>${S.map((x,idx)=>`<button type="button" role="menuitemradio" aria-checked="${idx===wxSt}" data-wxst="${idx}"><span class="hpt"><b>${esc(x.name)}</b><span>${esc(x.elev)} m ü. M.</span></span><span class="hpr">${deg(x.t?.[i])}${ico('<path d="M5 12l5 5L20 7"/>',15,2.2)}</span></button>`).join("")}</div></div>`
   :`<h1>${esc(top.name)} · ${esc(top.elev)} m ü. M.</h1>`;
  out.innerHTML=`<div class="hero">${heroTitle}<span class="tb">${deg(curT)}</span><span class="cd">${esc(cap(symTxt(cCode)))}</span>`+
-  `<span class="hl">${D0?`H: ${deg(D0.mx)}  ·  T: ${deg(D0.mn)}`:""}${flDiff<=-1?`  ·  Gefühlt ${deg(fl)}`:""}</span>`+
-  `<span class="src">${top.obs?`Abgeglichen mit Messung ${esc(top.obs.n)}, ${esc(top.obs.e)} m, ${esc(timeTxt(top.obs.ms))} Uhr`:"Prognose"}</span>`+
+  `<span class="hl">${D0?`H: ${deg(D0.mx)}  ·  T: ${deg(D0.mn)}`:""}</span>`+
   `${fresh?`<span class="fr num">${ico(SNOW_P,14)}+${esc(fresh)} cm Neuschnee</span>`:""}${stale?`<p class="stale">${ico(WARN_P,14)}<span>Veraltet: ${esc(stale)}</span></p>`:""}</div>`+
   wxBans+
   `<section class="wc" style="padding:12px 12px 14px"><div class="wch" style="padding:0 4px"><h2>${ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',14)}Stündlich (24 h)</h2>`+
@@ -2361,12 +2339,11 @@ function weather(){
   `<div class="hrs" id="wx-hrs">${hourlyHtml(C,top)}</div></section>`+
   liftFcCard+
   `<div class="wgrid">`+
-   `<section class="wc wspan"><div class="wch"><h2>${ico('<path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>',14)}Wind &amp; Böen</h2><span style="font-size:12px;color:rgba(255,255,255,.82);font-weight:600">${esc(windWord(curG??curW))}</span></div>`+
+   `<section class="wc wspan"><div class="wch"><h2>${ico('<path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>',14)}Wind &amp; Böen</h2><span style="font-size:12px;color:rgba(255,255,255,.82);font-weight:600">${esc(windWord(curW??curG))}</span></div>`+
    `<div class="wcard"><div class="wmeta">`+
-    `<div class="wrow"><span>Wind</span><b>${r0(curW)} km/h</b></div>`+
     `<div class="wrow"><span>Böen</span><b class="${curG>=80?"hi":curG>=60?"warn":""}">${r0(curG)} km/h</b></div>`+
     `<div class="wrow"><span>Heute max.</span><b class="${maxGDay>=80?"hi":maxGDay>=60?"warn":""}">${r0(maxGDay)} km/h</b></div>`+
-    `<div class="wrow"><span>Richtung</span><b>${curD!=null?`${dirTxt(curD)} · ${Math.round(curD)}°`:"–"}</b></div>`+
+    `<div class="wrow"><span>Richtung</span><b>${curD!=null?dirTxt(curD):"–"}</b></div>`+
     slfWindRow+
    `</div>${windDial(curW,curD)}</div></section>`+
    `<section class="wc"><div class="wch"><h2>${ico('<path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>',14)}Gefühlt</h2></div><div><div class="val">${deg(fl)}</div><div class="subv">Luft ${deg(curT)}</div></div><p class="desc">${esc(flNote)}</p></section>`+
@@ -2384,13 +2361,9 @@ function weather(){
    `</div>`+
    `<div class="wcol">`+
     `<div class="wgrid w2">`+
-     `<section class="wc"><div class="wch"><h2>${ico(SNOW_P,14)}Schneehöhe</h2></div><div><div class="val">${a.snow!=null?`${esc(a.snow)} cm`:"–"}</div><div class="subv">${fresh?`+${esc(fresh)} cm neu`:"Berg"}${qual?` · ${esc(qual)}`:""}</div></div><p class="desc">${snowSt.length?`${esc(snowSt[snowSt.length-1].name)} (${esc(snowSt[snowSt.length-1].elev)} m): ${Math.round(snowSt[snowSt.length-1].hs)} cm.`:"Aktuelle Schneehöhe am Berg."}</p></section>`+
-     `<section class="wc"><div class="wch"><h2>${ico('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/>',14)}Lawinengefahr</h2></div><div><div class="wsnow">${a.aval?avBadge(a.aval):'<span class="val">–</span>'}</div><div class="subv">${a.aval?`Stufe ${esc(a.aval)} von 5`:"SLF-Bulletin"}</div></div><p class="desc">${a.aval?`${esc(AVD[a.aval]||"")} in ${esc(AREA[cur])}.`:"Keine aktuelle Warnstufe."}</p></section>`+
+     `<section class="wc"><div class="wch"><h2>${ico(SNOW_P,14)}Schneehöhe</h2></div><div><div class="val">${a.snow!=null?`${esc(a.snow)} cm`:"–"}</div><div class="subv">am Berg${fresh?` · +${esc(fresh)} cm neu`:""}${qual?` · ${esc(qual)}`:""}</div></div></section>`+
+     `<section class="wc"><div class="wch"><h2>${ico('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/>',14)}Lawinengefahr</h2></div><div><div class="wsnow">${a.aval?avBadge(a.aval):'<span class="val">–</span>'}</div><div class="subv">${a.aval?`Stufe ${esc(a.aval)} von 5`:"Keine aktuelle Warnstufe"}</div></div></section>`+
     `</div>`+
-    `<section class="wc" style="padding-bottom:6px"><div class="wch"><h2>${ico('<path d="M3 20l6-11 4 6 3-4 5 9H3z"/>',14)}Höhenlagen</h2><span style="font-size:11.5px;color:rgba(255,255,255,.72)">Tippen zum Wechseln</span></div>${S.map((x,idx)=>{
-     const xc=x.c?.[i]??cCode;
-     return`<button type="button" class="sbtn" data-wxst="${idx}" aria-pressed="${idx===wxSt}"><div class="nm">${esc(x.name)}<span>${esc(x.elev)} m · ${esc(symTxt(xc))}</span></div><span role="img" aria-label="${esc(symTxt(xc))}">${wxSvg(wxKind(xc),26)}</span><div class="vv"><b>${deg(x.t?.[i])}</b><span>${r0(x.w?.[i])} km/h · B ${r0(x.g?.[i])}</span></div></button>`;
-    }).join("")}</section>`+
    `</div>`+
   `</div>`+
   `<p class="wsrc">MeteoSwiss Lokalprognose &amp; 1-km-Radar${ts?` · ${ts} Uhr`:""}${C.W.ok===false?" · letzter Abruf fehlgeschlagen":""}<br>Messwerte: MeteoSwiss &amp; SLF (IMIS, CC BY 4.0) · Relief: swisstopo</p>`;
@@ -2831,9 +2804,9 @@ function applyHours(k,a,today){
  const h=a.hours||[];
  for(const g of a.groups||[])for(const x of g.items||[]){
   if(st(x.s)==="c")continue;
-  // Zu ab der letzten Bergfahrt. Sessel- und Skilifte ohne eigene Zeit schliessen mit dem Gebiet; Bahnen ohne Zeit bleiben, wie gemeldet
+  // Zu ab der letzten Bergfahrt. Ohne eigene Zeit schliesst alles ausser Zügen mit dem Gebiet; ohne Gebietszeit nur Sessel- und Skilifte bei Dunkelheit
   const end=x.up||x.to,ski=x.k==="chair"||x.k==="drag";
-  if(!(end?isOut(x.from,end,today):ski&&(h[1]?isOut(h[0],h[1],today):isDark(k,today))))continue;
+  if(!(end?isOut(x.from,end,today):h[1]?x.k!=="rail"&&isOut(h[0],h[1],today):ski&&isDark(k,today)))continue;
   x.s="c";x.z=1;
  }
  if(h[1]?isOut(h[0],h[1],today):isDark(k,today)){

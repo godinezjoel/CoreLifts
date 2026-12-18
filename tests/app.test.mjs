@@ -58,6 +58,14 @@ test("Anlagen und Snowparks schliessen zur letzten Bergfahrt, Pisten eine Stunde
   assert.deepEqual([...night.km], [0, 102]);
 });
 
+test("Gondeln ohne eigene Zeit schliessen mit dem Gebiet, Züge nicht", () => {
+  const a = x => area([lift("gondola", "gondola"), lift("cable", "cable"), lift("rail", "rail")], [], x);
+  assert.equal(states(show("2026-12-16T16:00:00+01:00", a())), "ooo");
+  assert.equal(states(show("2026-12-16T19:05:00+01:00", a())), "cco");
+  // Ohne Gebietszeit (z. B. Mürren, Bahnen als ÖV) bleibt alles ausser Sessel- und Skiliften wie gemeldet
+  assert.equal(states(show("2026-12-16T19:05:00+01:00", a({ hours: null }))), "ooo");
+});
+
 test("Status von gestern gilt morgens nicht als offen, der von heute schon", () => {
   const a = stamp => area([lift("chair", "chair", { from: "09:00", to: "16:00" })], [], { stamp });
   assert.equal(states(show("2026-12-17T08:00:00+01:00", a("2026-12-16T15:00:00Z"))), "c");
