@@ -1,4 +1,4 @@
-const CACHE = "cl-v31";
+const CACHE = "cl-v32";
 const SHELL = ["./", "./manifest.json", "./assets/icon-180.png", "./assets/logo.png"];
 const scopeOf = () => (self.registration && self.registration.scope) || (location.origin + "/");
 

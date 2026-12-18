@@ -447,6 +447,30 @@ class TestUpdate(unittest.TestCase):
             if src[0] == "smn":
                 self.assertLess(abs(src[3] - update.MS_POINTS[pt][3]), 200)
 
+    def test_lift_gusts_takes_max_during_lift_hours(self):
+        t0 = dt.datetime(2026, 12, 18, 0, tzinfo=dt.timezone.utc)  # Zürich-Mitternacht + 1 h: vals[i] = Stunde i Uhr
+        vals = [10] * 48
+        vals[7], vals[10], vals[17] = 90, 70, 99  # 07 und 17 Uhr liegen ausserhalb der Liftzeit
+        for i in range(24, 48):
+            vals[i] = None
+        vals[33] = vals[34] = vals[35] = vals[36] = 40  # morgen nur 4 von 9 Stunden
+        self.assertEqual(update.lift_gusts(vals, t0, ["2026-12-18", "2026-12-19", "2026-12-20"]), [70, None, None])
+        # Werte mit Nachkommastellen werden gerundet
+        self.assertEqual(update.lift_gusts([55.6] * 24, t0, ["2026-12-18"]), [56])
+        # 08 und 16 Uhr gehören dazu, 5 von 9 Stunden reichen
+        edge = [10] * 24
+        edge[8], edge[16] = 80, 85
+        self.assertEqual(update.lift_gusts(edge, t0, ["2026-12-18"]), [85])
+        five = [None] * 24
+        for i in (8, 9, 10, 11, 12):
+            five[i] = 30
+        self.assertEqual(update.lift_gusts(five, t0, ["2026-12-18"]), [30])
+        # Zeitumstellung (28.03.2027): jeder Tag bekommt trotzdem genau 08–17 Uhr
+        t_dst = dt.datetime(2027, 3, 27, 0, tzinfo=dt.timezone.utc)  # 27.03. Mitternacht MEZ + 1 h
+        hrs = [((t_dst + dt.timedelta(hours=i - 1)).astimezone(update.ZURICH).hour) for i in range(72)]
+        got = update.lift_gusts(hrs, t_dst, ["2027-03-27", "2027-03-28", "2027-03-29"])
+        self.assertEqual(got, [16, 16, 16])
+
     def test_app_weather_points_exist(self):
         html = (pathlib.Path(__file__).resolve().parent.parent / "index.html").read_text(encoding="utf-8")
         wxa = re.search(r"const WXA=\{(.*?)\};", html).group(1)

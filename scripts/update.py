@@ -1608,20 +1608,34 @@ def _fetch_ms_param(p, run, targets, pids, keys, hours):
         return ms_rows(p, run, pids, keys[0], keys[-1], targets=targets)
 
 
+def lift_gusts(vals, t0, dates):
+    """Stärkste Böe je Tag während der Liftzeit 08–17 Uhr. vals[i] gilt für die Stunde vor t0 + i h."""
+    by_day = {}
+    for i, v in enumerate(vals):
+        start = (t0 + dt.timedelta(hours=i - 1)).astimezone(ZURICH)
+        if 8 <= start.hour <= 16 and v is not None:
+            by_day.setdefault(start.strftime("%Y-%m-%d"), []).append(v)
+    # Mindestens 5 der 9 Stunden, sonst ist das Maximum nicht aussagekräftig
+    return [int(round(max(by_day[d]))) if len(by_day.get(d, [])) >= 5 else None for d in dates]
+
+
 def parse_meteoswiss(now):
     """Stündliche (48 h) und tägliche (7 Tage) MeteoSwiss-Lokalprognose an den Punkten in MS_POINTS."""
     run = ms_latest_run(now)
     day0 = now.astimezone(ZURICH).replace(hour=0, minute=0, second=0, microsecond=0)
     t0 = day0.astimezone(dt.timezone.utc) + dt.timedelta(hours=1)
     keys = [(t0 + dt.timedelta(hours=i)).strftime("%Y%m%d%H%M") for i in range(MS_HOURS)]
-    hours = [int(k) for k in keys]
+    gkeys = [(t0 + dt.timedelta(hours=i)).strftime("%Y%m%d%H%M") for i in range(MS_DAYS * 24)]  # Böen für alle 7 Tage
     dkeys = [(day0 + dt.timedelta(days=i)).strftime("%Y%m%d0000") for i in range(MS_DAYS)]
     dates = [(day0 + dt.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(MS_DAYS)]
     pids = {pid for pid, _, _, _ in MS_POINTS.values()}
     targets = {(pt, pid) for pid, pt, _, _ in MS_POINTS.values()}
     st = {k: {"name": n, "elev": e} for k, (_, _, n, e) in MS_POINTS.items()}
     with cf.ThreadPoolExecutor(len(MS_HOURLY) + len(MS_DAILY)) as ex:
-        f_hr = {f: ex.submit(_fetch_ms_param, p, run, targets, pids, keys, hours) for f, p in MS_HOURLY.items()}
+        f_hr = {}
+        for f, p in MS_HOURLY.items():
+            kk = gkeys if f == "g" else keys
+            f_hr[f] = ex.submit(_fetch_ms_param, p, run, targets, pids, kk, [int(k) for k in kk])
         f_dy = {f: ex.submit(ms_rows, p, run, pids, dkeys[0], dkeys[-1], targets) for f, p in MS_DAILY.items()}
         got = {f: fut.result() for f, fut in f_hr.items()}
         got_d = {}
@@ -1648,6 +1662,7 @@ def parse_meteoswiss(now):
                 st[k][f] = [None if x is None else int(round(x)) for x in v]
     if any(got_d.values()):
         for k, (pid, _, _, _) in MS_POINTS.items():
+            gd = lift_gusts([got["g"].get((pid, d)) for d in gkeys], t0, dates)
             st[k]["dy"] = [
                 {
                     "d": dates[j],
@@ -1655,6 +1670,7 @@ def parse_meteoswiss(now):
                     "mn": None if got_d["mn"].get((pid, dk)) is None else round(got_d["mn"][(pid, dk)], 1),
                     "mx": None if got_d["mx"].get((pid, dk)) is None else round(got_d["mx"][(pid, dk)], 1),
                     "r": _r1(got_d["r"].get((pid, dk))),
+                    "g": gd[j],
                 }
                 for j, dk in enumerate(dkeys)
             ]
@@ -1843,7 +1859,9 @@ def main():
     try:
         run = dt.datetime.strptime(pw.get("run", ""), "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc)
         t0 = dt.datetime.fromisoformat(pw["t0"].replace("Z", "+00:00"))
-        has_new = all("d" in x and "p" in x and "dy" in x for x in (pw.get("st") or {}).values())
+        pst = pw.get("st") or {}
+        # Neu holen, sobald sich die Punkte oder Felder geändert haben
+        has_new = set(pst) == set(MS_POINTS) and all("d" in x and "p" in x and x.get("dy") and "g" in x["dy"][0] for x in pst.values())
         reuse = pw.get("src") == "MeteoSwiss" and has_new and now - run < dt.timedelta(minutes=185) and now - t0 < dt.timedelta(hours=23)
     except Exception:
         reuse = False

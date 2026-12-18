@@ -294,6 +294,12 @@ test("Lift-Windprognose nutzt korrekte Sturm-Stunde, Live-Wind, Mittelstation un
   const fc = c.areaWindForecast("mu", C, null);
   assert.equal(fc.today.lvl, 2);
   assert.equal(fc.tomorrow.lvl, 2);
+  // Vortag des Saisonstarts: nur Morgen zählt; zwei Tage davor noch nichts
+  const opens = d => ({ season: [d, "29.03.2027"], groups: [{ g: "Sessel", items: [{ n: "Oberjoch", k: "chair", s: "c" }] }] });
+  const eve = c.areaWindForecast("fi", C, null, undefined, opens("18.12.2026"));
+  assert.equal(eve.today, null);
+  assert.equal(eve.tomorrow.lvl, 2);
+  assert.equal(c.areaWindForecast("fi", C, null, undefined, opens("19.12.2026")), null);
 
   // Snowpark-Regexes filtern strikt nur echte Snowparks (keine Funslopes/Skicross/Glider)
   const muTracks = ["Snowpark Engetal", "Snowpark Maulerhubel", "Snowpark Winteregg", "Pända Snowpark", "Skicross Maulerhubel"];

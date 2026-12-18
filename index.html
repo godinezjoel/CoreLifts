@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-TBSUbGTUAOjVcLcyX0eMGEZA+br1HOcBwYzIxIAp2r4='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-4KY3cGQvnq3G4BtYbkg07tcsKKTbo4zrmUGawjiuVbM='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -539,6 +539,8 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 /* 7-Tage-Prognose */
 .dr{display:grid;grid-template-columns:64px 38px 36px minmax(0,1fr) 36px;align-items:center;column-gap:8px;min-height:50px;border-top:1px solid rgba(255,255,255,.14)}
 .dr .d{font-size:15px;font-weight:600}
+.dr .d small{display:block;margin-top:2px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.72);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dr .d small.warn{color:#FDE68A}.dr .d small.hi{color:#FECACA}
 .dr .di{display:flex;flex-direction:column;align-items:center;gap:1px}
 .dr .di span{font-size:10px;font-weight:700;color:#BAE6FD;font-variant-numeric:tabular-nums;line-height:1}
 .dr .mn{text-align:right;font-size:15px;font-weight:400;color:rgba(255,255,255,.78);font-variant-numeric:tabular-nums}
@@ -1379,7 +1381,9 @@ function liftRisk(it,C,slfWind,nowMs=Date.now(),a=null){
  return{lvl:1,tag:it.s==="o"&&firstMod>nowH?`Böen ab ${firstMod}h`:"Windrisiko",g:Math.round(win.peak),h:firstMod};
 }
 function areaWindForecast(k,C,slfWind,nowMs=Date.now(),a=null){
- if(!C?.ok||(a&&!inSeason(a,nowMs)))return null;
+ // Morgen zählt schon am Vortag des Saisonstarts
+ const inT=!a||inSeason(a,nowMs),inM=!a||inSeason(a,nowMs+(36-zh(nowMs)[1])*36e5); // morgen Mittag, auch bei Zeitumstellung
+ if(!C?.ok||!(inT||inM))return null;
  const [today,nowH]=zh(nowMs),tom=nextDay(today);
  const evalDay=(dayStr,hFrom,live)=>{
   const w=wxGustWindow(C,slfWind,dayStr,hFrom,16,live,0,nowMs);
@@ -1389,7 +1393,7 @@ function areaWindForecast(k,C,slfWind,nowMs=Date.now(),a=null){
   if(g>=55)return{lvl:1,g,h:w.peakH,txt:"Mässiges Windrisiko — exponierte Gipfelbahnen teils gefährdet"};
   return{lvl:0,g,h:w.peakH,txt:"Gute Bedingungen — Wind unkritisch für den Liftbetrieb"};
  };
- return{today:nowH<=16?evalDay(today,Math.max(8,nowH),nowH>=8):null,tomorrow:evalDay(tom,8,false)};
+ return{today:inT&&nowH<=16?evalDay(today,Math.max(8,nowH),nowH>=8):null,tomorrow:inM?evalDay(tom,8,false):null};
 }
 const slfWindOf=k=>(D?.slf?.wind||[]).find(w=>w.area===k&&(w.vw!=null||w.vmax!=null)&&!stOld(w));
 const liftFail=k=>k==="ad"?D?.lifts?.ad_ok===false:D?.lifts?.ok===false&&!D?.lifts?.live?.[k];
@@ -2288,7 +2292,7 @@ function weather(){
  const [today]=zh(Date.now()),tom=nextDay(today);
  const day=(x,d)=>{const ks=[...Array(n).keys()].filter(k=>at(k)[0]===d&&x.t[k]!=null);if(!ks.length)return null;
   const tv=ks.map(k=>x.t[k]),mid=ks.find(k=>at(k)[1]===13)??ks[Math.floor(ks.length/2)],rr=ks.reduce((p,k)=>p+(x.r[k]||0),0);
-  return{d,mn:Math.min(...tv),mx:Math.max(...tv),c:x.c[mid],r:rr,g:Math.max(...ks.map(k=>x.g[k]||0))}};
+  return{d,mn:Math.min(...tv),mx:Math.max(...tv),c:x.c[mid],r:rr,g:(gs=>gs.length?Math.max(...gs):null)(ks.filter(k=>at(k)[1]>=8&&at(k)[1]<=16).map(k=>x.g[k]).filter(v=>v!=null))}}; // Böen nur zur Liftzeit, wie in update.py
  const D0=day(top,today),D1=day(top,tom);
  const fresh=a.newsnow;
  const curT=top.t?.[i],curW=top.w?.[i],curG=top.g?.[i],curP=top.p?.[i];
@@ -2323,7 +2327,7 @@ function weather(){
   ...warns.map(w=>`<div class="wban${w.lvl>=3?" hi":""}">${ico(WARN_P,18)}<div><b>${esc(w.h)} · Stufe ${esc(w.lvl)}</b><span>Offizielle MeteoSwiss-Warnung${warnSpan(w)?` ${esc(warnSpan(w))}`:""}</span></div></div>`),
  ].filter(Boolean).join("");
  const exposedIts=ITEMS.filter(it=>it.a===cur&&EXPOSED_RE.test(it.n)&&it.k!=="rail").slice(0,4).map(it=>it.n.replace(/\s*\(.*?\)/g,""));
- const liftFcCard=wf&&(wf.today||wf.tomorrow)?`<section class="wc"><div class="wch"><h2>${ico(WIND_P,14)}Lift-Prognose (Wind)</h2></div>`+
+ const liftFcCard=wf&&(wf.today||wf.tomorrow)?`<section class="wc"><div class="wch"><h2>${ico(WIND_P,14)}Lift-Prognose (Wind)</h2><span style="font-size:12px;color:rgba(255,255,255,.82);font-weight:600">${esc(S[0].name)}</span></div>`+
   (wf.today?`<div class="lfc-row"><div><span class="lt">Heute</span><span class="ld">${esc(wf.today.txt)}${wf.today.lvl>=1&&exposedIts.length?` (${esc(exposedIts.join(", "))})`:""}</span></div><span class="lv${wf.today.lvl>=2?" hi":wf.today.lvl===1?" warn":""}">Böen ${wf.today.g} km/h</span></div>`:"")+
   (wf.tomorrow?`<div class="lfc-row"><div><span class="lt">Morgen</span><span class="ld">${esc(wf.tomorrow.txt)}</span></div><span class="lv${wf.tomorrow.lvl>=2?" hi":wf.tomorrow.lvl===1?" warn":""}">Böen ${wf.tomorrow.g} km/h</span></div>`:"")+
   `</section>`:"";
@@ -2343,8 +2347,8 @@ function weather(){
   `<div class="wgrid">`+
    `<section class="wc wspan"><div class="wch"><h2>${ico('<path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>',14)}Wind &amp; Böen</h2><span style="font-size:12px;color:rgba(255,255,255,.82);font-weight:600">${esc(windWord(curW??curG))}</span></div>`+
    `<div class="wcard"><div class="wmeta">`+
-    `<div class="wrow"><span>Böen</span><b class="${curG>=80?"hi":curG>=60?"warn":""}">${r0(curG)} km/h</b></div>`+
-    `<div class="wrow"><span>Heute max.</span><b class="${maxGDay>=80?"hi":maxGDay>=60?"warn":""}">${r0(maxGDay)} km/h</b></div>`+
+    `<div class="wrow"><span>Böen</span><b class="${curG>=75?"hi":curG>=55?"warn":""}">${r0(curG)} km/h</b></div>`+
+    `<div class="wrow"><span>Max. 8–17 Uhr</span><b class="${maxGDay>=75?"hi":maxGDay>=55?"warn":""}">${r0(maxGDay)} km/h</b></div>`+
     `<div class="wrow"><span>Richtung</span><b>${curD!=null?dirTxt(curD):"–"}</b></div>`+
     slfWindRow+
    `</div>${windDial(curW,curD)}</div></section>`+
@@ -2357,7 +2361,8 @@ function weather(){
     `<section class="wc" style="padding-bottom:6px"><div class="wch"><h2>${ico('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',14)}${days.length}-Tage-Prognose</h2></div>${days.map(x=>{
      const dot=x.d===today&&curT!=null?`<em style="left:${Math.max(0,Math.min(100,(curT-lo)/span*100)).toFixed(1)}%"></em>`:"";
      const rLab=(x.r||0)>=0.2?`<span>${x.r<10?x.r.toFixed(1):Math.round(x.r)} mm</span>`:"";
-     return`<div class="dr"><span class="d">${esc(wxDayName(x.d,today,tom))}</span><span class="di" role="img" aria-label="${esc(symTxt(x.c))}">${wxSvg(wxKind(x.c),26)}${rLab}</span><span class="mn">${deg(x.mn)}</span><span class="bar"><i style="left:${((x.mn-lo)/span*100).toFixed(1)}%;width:${Math.max(6,(x.mx-x.mn)/span*100).toFixed(1)}%"></i>${dot}</span><span class="mx">${deg(x.mx)}</span></div>`;
+     const gLab=x.g!=null?`<small class="${x.g>=75?"hi":x.g>=55?"warn":""}">Böen ${r0(x.g)}<span class="vh"> km/h</span></small>`:"";
+     return`<div class="dr"><span class="d">${esc(wxDayName(x.d,today,tom))}${gLab}</span><span class="di" role="img" aria-label="${esc(symTxt(x.c))}">${wxSvg(wxKind(x.c),26)}${rLab}</span><span class="mn">${deg(x.mn)}</span><span class="bar"><i style="left:${((x.mn-lo)/span*100).toFixed(1)}%;width:${Math.max(6,(x.mx-x.mn)/span*100).toFixed(1)}%"></i>${dot}</span><span class="mx">${deg(x.mx)}</span></div>`;
     }).join("")}</section>`+
     snowCard+
    `</div>`+
