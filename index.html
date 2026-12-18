@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-5YzXYem7Hvb4EECuMkTwQ0OPRWG4netXOaC/mKG3r6Q='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-2+Jlf8fzXeNm/KhIfvTNRByy6R/HYLaLyfLhtm3Jq7k='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -380,6 +380,7 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .hero .tb{font-size:86px;line-height:92px;font-weight:200;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-left:22px}
 .hero .cd{font-size:19px;font-weight:500}
 .hero .hl{font-size:15px;font-weight:500;margin-top:3px;font-variant-numeric:tabular-nums;opacity:.94}
+.hero .src{font-size:13px;font-weight:500;margin-top:4px;color:var(--ink-2)}
 .hero .fr{margin-top:10px;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:rgba(15,23,42,.24);border:1px solid rgba(255,255,255,.2);font-size:13px;font-weight:600;text-shadow:none}
 .wc{border-radius:14px;background:rgba(15,23,42,.18);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:14px 16px}
 .wch{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;min-height:24px}
@@ -1623,10 +1624,21 @@ const deg=x=>x==null?"–":`${Math.round(x)}°`;
 const HOUR=36e5,ZF=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Zurich",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"});
 const zh=ms=>{const s=ZF.format(ms);return[s.slice(0,10),+s.slice(11,13)]};
 const DIRS=["N","NO","O","SO","S","SW","W","NW"];
+// Messwert o (höhenkorrigiert) ersetzt die Prognose in seiner Stunde; die Abweichung klingt über 6 h linear aus.
+// Älter als 90 min oder mehr als 8° daneben (Sensorfehler?): Prognose bleibt unverändert.
+function wxFix(x,o,t0,now){
+ if(!x||!Array.isArray(x.t)||!o||!Number.isFinite(o.t))return x;
+ const ms=Date.parse(o.ts);if(!(now-ms<=90*6e4&&ms-now<=15*6e4))return x;
+ const k=Math.ceil((ms-t0)/HOUR),f=x.t[k];if(!Number.isFinite(f))return x;
+ const off=o.t-f;if(Math.abs(off)>8)return x;
+ const t=x.t.map((v,j)=>v==null||j<k||j-k>=6?v:Math.round((v+off*(1-(j-k)/6))*10)/10);
+ return{...x,t,obs:{...o,ms}};
+}
 function wxCtx(){
  const W=D?.weather;if(!W||W.src!=="MeteoSwiss")return null;
- const S=(WXA[cur]||[]).map(id=>W.st?.[id]).filter(Boolean);if(!S.length)return null;
- const t0=Date.parse(W.t0),n=S[0].t.length,i=Math.ceil((Date.now()-t0)/HOUR);
+ const t0=Date.parse(W.t0),now=Date.now();
+ const S=(WXA[cur]||[]).map(id=>wxFix(W.st?.[id],W.obs?.[id],t0,now)).filter(Boolean);if(!S.length)return null;
+ const n=S[0].t.length,i=Math.ceil((now-t0)/HOUR);
  return{W,S,t0,n,i,ok:i>=0&&i<n,at:k=>zh(t0+(k-1)*HOUR)};
 }
 function wxNow(idx=0){const C=wxCtx();if(!C||!C.ok)return null;const x=C.S[idx]||C.S[0];return{t:x.t[C.i],c:x.c[C.i],kind:wxKind(x.c[C.i])}}
@@ -2304,9 +2316,10 @@ function weather(){
  const fl=feelsLike(curT,curW),flDiff=fl!=null&&curT!=null?Math.round(fl)-Math.round(curT):0;
  // Niederschlag nächste 24h & nächster Niederschlagstag
  let r24=0;for(let j=0;j<24&&i+j<n;j++)r24+=(top.r?.[i+j]||0);
- const days=(top.dy&&top.dy.some(x=>x.mx!=null))
+ // Heute: Tagesspanne schliesst die (gemessene) aktuelle Temperatur ein
+ const days=((top.dy&&top.dy.some(x=>x.mx!=null))
   ?top.dy.filter(x=>x.mn!=null&&x.mx!=null)
-  :[D0,D1].filter(Boolean);
+  :[D0,D1].filter(Boolean)).map(x=>x.d===today&&curT!=null?{...x,mn:Math.min(x.mn,curT),mx:Math.max(x.mx,curT)}:x);
  const lo=days.length?Math.min(...days.map(x=>x.mn)):0,hi=days.length?Math.max(...days.map(x=>x.mx)):1,span=Math.max(1,hi-lo);
  const maxGDay=D0?.g??curG;
  const snowSt=[...(D?.slf?.snow||[]),...(D?.slf?.manual||[])].filter(s=>s.area===cur&&s.hs!=null).sort((x,y)=>y.elev-x.elev);
@@ -2340,6 +2353,7 @@ function weather(){
   :`<h1>${esc(top.name)} · ${esc(top.elev)} m ü. M.</h1>`;
  out.innerHTML=`<div class="hero">${heroTitle}<span class="tb">${deg(curT)}</span><span class="cd">${esc(cap(symTxt(cCode)))}</span>`+
   `<span class="hl">${D0?`H: ${deg(D0.mx)}  ·  T: ${deg(D0.mn)}`:""}${flDiff<=-1?`  ·  Gefühlt ${deg(fl)}`:""}</span>`+
+  `<span class="src">${top.obs?`Abgeglichen mit Messung ${esc(top.obs.n)}, ${esc(top.obs.e)} m, ${esc(timeTxt(top.obs.ms))} Uhr`:"Prognose"}</span>`+
   `${fresh?`<span class="fr num">${ico(SNOW_P,14)}+${esc(fresh)} cm Neuschnee</span>`:""}${stale?`<p class="stale">${ico(WARN_P,14)}<span>Veraltet: ${esc(stale)}</span></p>`:""}</div>`+
   wxBans+
   `<section class="wc" style="padding:12px 12px 14px"><div class="wch" style="padding:0 4px"><h2>${ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',14)}Stündlich (24 h)</h2>`+
@@ -2379,7 +2393,7 @@ function weather(){
     }).join("")}</section>`+
    `</div>`+
   `</div>`+
-  `<p class="wsrc">MeteoSwiss Lokalprognose &amp; 1-km-Radar${ts?` · ${ts} Uhr`:""}${C.W.ok===false?" · letzter Abruf fehlgeschlagen":""}<br>Schnee &amp; Wind: SLF (IMIS, CC BY 4.0) · Relief: swisstopo</p>`;
+  `<p class="wsrc">MeteoSwiss Lokalprognose &amp; 1-km-Radar${ts?` · ${ts} Uhr`:""}${C.W.ok===false?" · letzter Abruf fehlgeschlagen":""}<br>Messwerte: MeteoSwiss &amp; SLF (IMIS, CC BY 4.0) · Relief: swisstopo</p>`;
  radBind();
  requestAnimationFrame(()=>radApply(1,0,0,false,$("rad-stage")));
  if(rad.full&&radv.open){

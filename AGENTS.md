@@ -16,13 +16,14 @@ Read this before editing anything. This app is intentionally small, fast, and ze
 - **Server-side fetching, one exception:** The browser may fetch the Jungfrau lift feed directly (`loadLive()`: on open and every 3 min while visible, no retries). It only overlays status, km and the last-change time onto `data.json` by lift/piste `id`; if fewer than 80 % of the ids match, `data.json` wins. Never fetch other lift, snow, or weather APIs from the browser. Webcam images also load from external hosts.
 - **Respect bandwidth & rate limits:**
   - MeteoSwiss CSVs are ~33 MB each. Use HTTP byte-range requests (with streaming fallback) and reuse recent runs instead of downloading 130+ MB every hour.
-  - Fetch each source only when it is due: lifts and new radar frames every run, automatic SLF stations every 30 min, manual SLF stations in the morning only, weather every 3 h, the avalanche bulletin at its `nextUpdate` (else every 2 h), season dates daily.
+  - Fetch each source only when it is due: lifts, new radar frames and the MeteoSwiss station reading (Adelboden, ~15 KB) every run, automatic SLF stations every 30 min, manual SLF stations in the morning only, weather every 3 h, the avalanche bulletin at its `nextUpdate` (else every 2 h), season dates daily.
   - Skip deploying GitHub Pages when the data payload (excluding pure fetch times, see `_payload`) has not changed.
 - **No undocumented schema guessing:** Verify live API/feed shapes before changing parsers, and keep fixture/unit tests in `tests/` covering edge cases.
 
 ## 3. Frontend & UX Rules (`index.html` & `DESIGN.md`)
 
 - **Follow `DESIGN.md`:** Dark glass surfaces over a day/night sky, single accent (`#7DD3FC`), one system font, restrained radii, no emojis (authored SVG icons only), no uppercase eyebrows, phone-first responsive grid.
+- **Measured "now" temperature:** Where an open station sits near a forecast point at a similar height (`WX_OBS` in `update.py`), `wxFix()` replaces the forecast in the hour of the measurement and fades the difference out over 6 h. Readings older than 90 min or more than 8° off are ignored. Points without a station show the plain forecast, labelled "Prognose".
 - **Operating hours win over the feed:** Upstream keeps reporting lifts as open after closing time. `applyHours()` shows them closed after their closing time, and before opening while the status is still from the previous day. Keep lift times per area (`stamp` = last upstream change, `ts`/`ad_ts` = last check).
 - **Lift status comes first:** Full-screen map is the home screen; the lift summary chip (`x/y Lifte offen`) sits directly under the resort picker and opens the full lift list (bottom sheet on phones, right panel on desktop). Weather and Webcams are separate tabs in the floating glass nav. Keep the map clean without a legend, and keep lift labels pinned to fixed map coordinates so they don't jump when panning.
 - **Color & accessibility (WCAG AA by day and by night):**

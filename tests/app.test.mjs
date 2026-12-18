@@ -19,7 +19,7 @@ function pick(name) {
 }
 const NAMES = ["WORD", "CENTERS", "esc", "safePng", "st", "clamp01", "smooth", "sunAlt", "HOUR", "zh", "toMin", "HM_FMT", "nowMin", "hrTag", "old", "timeTxt", "pisteIndex",
   "itemsOf", "JF_API", "JF_ST", "parseLive", "overlay", "isOut", "isDark", "applyHours", "derive", "rainNote", "chkMs", "stMs", "parseArch",
-  "PARKS", "nextDay", "inSeason", "TRANSIT_R", "TRANSIT_N", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast"];
+  "PARKS", "nextDay", "inSeason", "TRANSIT_R", "TRANSIT_N", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast", "wxFix"];
 
 function app(now, data = {}, live = null, cur = "gw") {
   let t = Date.parse(now);
@@ -374,6 +374,30 @@ test("Sicherheits-Validierungen: safePng, parseArch und Prototype-Schutz", () =>
   assert.equal(c.st("constructor"), "c");
   const live = c.parseLive({ resorts: [{ resort: { id: "constructor" }, lifts: [{ id: "x", status: "toString" }] }] }, 1);
   assert.deepEqual(Object.keys(live), []);
+});
+
+test("Messwert ersetzt die Prognose der laufenden Stunde und klingt über 6 h aus", () => {
+  const c = app("2026-12-18T18:28:00+01:00");
+  const t0 = Date.parse("2026-12-18T00:00:00Z"), now = Date.parse("2026-12-18T17:28:00Z");
+  const t = Array.from({ length: 48 }, (_, k) => k === 30 || k === 20 ? null : 1);
+  const x = { name: "Adelboden", t, w: [] };
+  const o = (v, ts = "2026-12-18T17:20:00Z") => ({ t: v, ts, n: "Adelboden", e: 1324 });
+  const got = c.wxFix(x, o(4), t0, now);
+  // 17:20 UTC liegt in der Stunde 17-18 (Index 18): dort gilt der Messwert, danach 5/6, 4/6 ... 0 der Abweichung
+  assert.deepEqual(got.t.slice(17, 26), [1, 4, 3.5, null, 2.5, 2, 1.5, 1, 1]);
+  assert.equal(got.t[30], null);
+  assert.equal(got.obs.n, "Adelboden");
+  assert.equal(x.t[18], 1, "Original bleibt unverändert");
+  // Messung zur vollen Stunde gehört zur Stunde, die dann endet
+  assert.equal(c.wxFix(x, o(2, "2026-12-18T17:00:00Z"), t0, now).t[17], 2);
+  // Veraltet, aus der Zukunft, unplausibel weit daneben oder kaputt: Prognose bleibt
+  for (const bad of [o(4, "2026-12-18T15:50:00Z"), o(4, "2026-12-18T17:50:00Z"), o(9.5), o(-7.5), o(NaN), o(4, "kaputt"), { ...o(4), t: "4" }, null])
+    assert.equal(c.wxFix(x, bad, t0, now), x);
+  assert.equal(c.wxFix(x, o(4, "2026-12-16T17:20:00Z"), t0, Date.parse("2026-12-16T17:28:00Z")), x, "Messung vor Prognosebeginn");
+  assert.equal(c.wxFix(x, o(8.5), t0, now).t[18], 8.5, "Kaltluftsee & Co.: bis 8° Abweichung gilt die Messung");
+  // Messung in der letzten Stunde vor t0 gehört zu Index 0 (diese Stunde endet bei t0)
+  assert.equal(c.wxFix(x, o(3, "2026-12-17T23:40:00Z"), t0, Date.parse("2026-12-17T23:50:00Z")).t[0], 3);
+  assert.equal(c.wxFix(undefined, o(4), t0, now), undefined);
 });
 
 test("Service Worker löscht keine fremden Caches und cached keine Captive-Portal-HTML für data.json", async () => {

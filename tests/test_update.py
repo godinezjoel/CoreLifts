@@ -395,6 +395,57 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(len(got["areas"]["ad"]["sections"]["Pisten"]), 60)
         self.assertEqual(got["areas"]["ad"]["chk"], ts)
 
+    def test_parse_smn_temp_takes_last_valid_value(self):
+        text = (
+            "station_abbr;reference_timestamp;tre200s0;ure200s0\n"
+            "ABO;18.12.2026 17:10;3.1;66\n"
+            "ABO;18.12.2026 17:20;3.2;67\n"
+            "ABO;18.12.2026 17:30;;67\n"
+            "ABO;18.12.2026 17:40;nan;67\n"
+        )
+        self.assertEqual(update.parse_smn_temp(text), ("2026-12-18T17:20:00Z", 3.2))
+        for bad in ("", "station_abbr;reference_timestamp\nABO;18.12.2026 17:10\n", "station_abbr;reference_timestamp;tre200s0\nABO;18.12.2026 17:10;\n"):
+            with self.assertRaises(ValueError):
+                update.parse_smn_temp(bad)
+
+    def test_build_wx_obs_adjusts_height_and_drops_bad_values(self):
+        now = dt.datetime(2026, 12, 18, 17, 40, tzinfo=dt.timezone.utc)
+        slf = {
+            "wind": [
+                {"code": "SCH1", "name": "Schilthorn", "elev": 2996, "time": "2026-12-18T17:00:00Z", "ta": -6.707},
+                {"code": "FAE1", "name": "Albristhorn", "elev": 2761, "time": "2026-12-18T13:00:00Z", "ta": -5.0},  # > 3 h alt
+                {"code": "MAN1", "name": "Männlichen", "elev": 2341, "time": "2026-12-18T17:00:00Z", "ta": None},
+            ],
+            "snow": [
+                {"code": "LHO2", "name": "Russisprung", "elev": 2150, "time": "2026-12-18T18:30:00Z", "ta": 0.2},  # Zukunft
+                {"code": "FIR2", "name": "Schmidigen", "elev": 2111, "time": "2026-12-18T17:00:00Z", "ta": 99.0},  # unplausibel
+            ],
+        }
+        got = update.build_wx_obs(slf, {"ABO": ("2026-12-18T17:20:00Z", 3.2)}, now)
+        self.assertEqual(set(got), {"schilthorn", "adelboden"})
+        # 27 m höher als der Prognosepunkt (2969 m) -> etwas wärmer
+        self.assertEqual(got["schilthorn"], {"t": -6.5, "ts": "2026-12-18T17:00:00Z", "n": "Schilthorn", "e": 2996})
+        self.assertEqual(got["adelboden"]["t"], 3.2)
+        self.assertEqual(update.build_wx_obs({}, {}, now), {})
+        self.assertEqual(update.build_wx_obs({"snow": {"kaputt": 1}, "wind": None}, {}, now), {})
+        # Abruf gescheitert: letzter Wert gilt bis 3 h weiter, älterer oder kaputter nicht
+        prev = {
+            "adelboden": {"t": 2.5, "ts": "2026-12-18T15:00:00Z", "n": "Adelboden", "e": 1324},
+            "schilthorn": {"t": -6.0, "ts": "2026-12-18T14:30:00Z", "n": "Schilthorn", "e": 2996},
+            "albristhorn": {"t": "x", "ts": "2026-12-18T17:00:00Z", "n": "Albristhorn", "e": 2761},
+            "lenk": {"t": 5.0, "ts": "2026-12-18T17:00:00Z", "n": "Lenk", "e": 1075},
+        }
+        got = update.build_wx_obs({}, {}, now, prev)
+        self.assertEqual(got, {"adelboden": prev["adelboden"]})
+        self.assertEqual(update.build_wx_obs({}, {}, now, "kaputt"), {})
+        # SLF-Station, die plötzlich > 200 m neben der Punkthöhe liegt, wird nicht umgerechnet
+        far = {"wind": [{"code": "SCH1", "name": "Schilthorn", "elev": 2600, "time": "2026-12-18T17:00:00Z", "ta": -4.0}]}
+        self.assertEqual(update.build_wx_obs(far, {}, now), {})
+        # Nur Stationen nah am Punkt und weniger als 200 m höher/tiefer
+        for pt, src in update.WX_OBS.items():
+            if src[0] == "smn":
+                self.assertLess(abs(src[3] - update.MS_POINTS[pt][3]), 200)
+
     def test_bulletin_end_uses_our_regions(self):
         b = [{"regions": [{"regionID": "CH-1242"}], "validTime": {"endTime": "2026-12-17T16:00:00Z"}},
              {"regions": [{"regionID": "CH-9999"}], "validTime": {"endTime": "2026-12-20T16:00:00Z"}}, {}]

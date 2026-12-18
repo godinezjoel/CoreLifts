@@ -7,7 +7,7 @@ Schnelle, serverlose Handy-Übersicht für **Grindelwald-Wengen**, **Grindelwald
 ## Funktionen
 
 - **Interaktive Panoramakarte (Tag & Nacht):** Echte Lift- und Pistenlinien aus OpenStreetMap auf einem gerenderten 2.5D-Terrain-Panorama pro Gebiet. Betriebszeiten überschreiben veraltete Feed-Meldungen nach Betriebsschluss. Markierungen für SLF-Schneestationen, Webcams und Snowparks (Park Oberjoch, Pända Snowpark, Snowpark Birg, Gran Masta Park).
-- **Wetter & 1-km-Niederschlagsradar:** MeteoSwiss-Lokalprognosen für mehrere Höhenlagen pro Gebiet (24 h Übersicht/Wind/Regen, 7-Tage-Prognose, Windkompass) sowie interaktives 1-km-Radar (-2 h Live + 12 h Regen-/Schnee-Prognose mit Vollbildmodus).
+- **Wetter & 1-km-Niederschlagsradar:** MeteoSwiss-Lokalprognosen für mehrere Höhenlagen pro Gebiet (24 h Übersicht/Wind/Regen, 7-Tage-Prognose, Windkompass); wo eine offene Messstation in der Nähe steht (MeteoSwiss, SLF), wird die Temperatur der nächsten Stunden an die aktuelle Messung angeglichen. Dazu interaktives 1-km-Radar (-2 h Live + 12 h Regen-/Schnee-Prognose mit Vollbildmodus).
 - **Warnungen & Lift-Windprognose:**
   - Offizielle **MeteoSwiss-Wetterwarnungen** (via MeteoAlarm CAP, Stufe ≥ 2, ohne Tieflagen-Warnungen) und **SLF-Lawinenbulletin**.
   - Automatische Erkennung bei komplett **geschlossenem Skigebiet** (z. B. Sturmtag) sowie **Windrisiko-Einschätzung** pro Lift und für heute/morgen anhand von Böen, Exposition und Live-Wind.
@@ -26,6 +26,7 @@ Ein GitHub-Actions-Workflow (`.github/workflows/update.yml`) baut `site/data.jso
 |---|---|---|
 | **Jungfraubahnen Live-JSON** & **adelboden-lenk.ch** | Anlagen, Pisten, Parks, Betriebszeiten, Schneehöhe | jeder Lauf (+ Jungfrau direkt im Browser alle 3 min) |
 | **MeteoSwiss Open Data** (`data.geo.admin.ch`) | Lokalprognosen 48 h / 7 Tage (HTTP-Range auf ~33 MB CSVs) | alle ~3 h |
+| **MeteoSwiss SwissMetNet** (`ogd-smn`) | Gemessene Temperatur Adelboden (10 min) für die "Jetzt"-Temperatur | jeden Lauf |
 | **MeteoSwiss PRECIP Radar** (`rzc` 1 km HDF5 + Prognose) | Radarframes (-2 h) & Prognose (+12 h) als 4-Bit-PNG | neue Frames jeden Lauf |
 | **SLF Measurement API & Bulletin** (CC BY 4.0) | IMIS-Schnee-/Windstationen, Messfelder, Lawinenstufe | Auto 30 min · Messfelder morgens · Bulletin bei `nextUpdate` |
 | **MeteoAlarm CAP** (MeteoSwiss) | Offizielle Naturgefahren-/Sturmwarnungen | alle 30 min |

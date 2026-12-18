@@ -64,6 +64,20 @@ MS_HOURLY = {
     "p": "rp0003i0",
 }
 MS_DAILY = {"c": "jp2000d0", "mn": "tre200pn", "mx": "tre200px", "r": "rka150p0"}
+# Gemessene Temperatur je Prognosepunkt, nur wo eine offene Station nah und auf ähnlicher Höhe (< 200 m) steht.
+# ("smn", Kürzel, Name, Höhe m) = MeteoSwiss-Station, ("slf", Code) = SLF-IMIS-Station (Name/Höhe aus data.json).
+# Ohne Station (Lenk, Mürren, Lauterbrunnen, Grindelwald, Wengen, Lohnerhütte) bleibt es bei der Prognose.
+WX_OBS = {
+    "adelboden": ("smn", "ABO", "Adelboden", 1324),
+    "schilthorn": ("slf", "SCH1"),
+    "albristhorn": ("slf", "FAE1"),
+    "eigergletscher": ("slf", "MAN1"),
+    "kleinescheidegg": ("slf", "LHO2"),
+    "oberlaeger": ("slf", "FIR2"),
+}
+SMN_T_URL = "https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/{s}/ogd-smn_{s}_t_now.csv"
+LAPSE = 0.0065  # °C pro m (Standardatmosphäre), nur für die kleinen Höhenunterschiede oben
+OBS_MAX_AGE = dt.timedelta(hours=3)
 MS_HOURS = 48  # heute und morgen (Schweizer Zeit)
 MS_DAYS = 7
 RADAR_STAC = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-radar-precip/items"
@@ -1652,6 +1666,65 @@ def parse_meteoswiss(now):
     return {"src": "MeteoSwiss", "run": run, "t0": t0.strftime("%Y-%m-%dT%H:%M:%SZ"), "st": st}
 
 
+def parse_smn_temp(text):
+    """Letzter gültiger 10-min-Wert (tre200s0, UTC) aus einer MeteoSwiss-OGD-SMN-Datei *_t_now.csv."""
+    lines = [l for l in text.splitlines() if l.strip()]
+    if len(lines) < 2:
+        raise ValueError("leere SMN-Datei")
+    head = lines[0].split(";")
+    try:
+        it, iv = head.index("reference_timestamp"), head.index("tre200s0")
+    except ValueError:
+        raise ValueError("SMN-Spalten fehlen")
+    for line in reversed(lines[1:]):
+        f = line.split(";")
+        if len(f) <= max(it, iv) or not f[iv].strip():
+            continue
+        try:
+            t = _parse_finite(f[iv])
+            ts = dt.datetime.strptime(f[it].strip(), "%d.%m.%Y %H:%M").replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        return ts.strftime("%Y-%m-%dT%H:%M:%SZ"), t
+    raise ValueError("kein gültiger SMN-Temperaturwert")
+
+
+def build_wx_obs(slf, smn, now, prev_obs=None):
+    """Messwert je Prognosepunkt (auf die Punkthöhe umgerechnet); veraltete oder unplausible Werte fallen weg.
+    Fehlt ein Messwert (z. B. Abruf gescheitert), gilt der letzte aus prev_obs weiter, solange er < 3 h alt ist."""
+    lists = [x for x in (slf.get("snow"), slf.get("wind")) if isinstance(x, list)]
+    st = {s.get("code"): s for x in lists for s in x if isinstance(s, dict)}
+    out = {}
+    for pt, src in WX_OBS.items():
+        if src[0] == "smn":
+            ts, t = smn.get(src[1]) or (None, None)
+            name, elev = src[2], src[3]
+        else:
+            s = st.get(src[1]) or {}
+            ts, t, name, elev = s.get("time"), _finite(s.get("ta")), s.get("name"), _finite(s.get("elev"))
+        o = _obs(pt, t, ts, name, elev, now)
+        if not o and isinstance(prev_obs, dict) and isinstance(prev_obs.get(pt), dict):
+            p = prev_obs[pt]
+            # Schon höhenkorrigiert: für die Prüfung auf die Stationshöhe zurückrechnen
+            t0, e0 = _finite(p.get("t")), _finite(p.get("e"))
+            if t0 is not None and e0 is not None:
+                o = _obs(pt, t0 - (e0 - MS_POINTS[pt][3]) * LAPSE, p.get("ts"), p.get("n"), e0, now)
+        if o:
+            out[pt] = o
+    return out
+
+
+def _obs(pt, t, ts, name, elev, now):
+    when = _ts(ts)
+    if t is None or elev is None or not isinstance(name, str) or not name or when is None or when.tzinfo is None:
+        return None
+    if not -50 <= t <= 40 or now - when > OBS_MAX_AGE or when - now > dt.timedelta(minutes=15):
+        return None
+    if abs(elev - MS_POINTS[pt][3]) > 200:  # grössere Höhenunterschiede rechnet die Standardatmosphäre nicht sicher um
+        return None
+    return {"t": round(t + (elev - MS_POINTS[pt][3]) * LAPSE, 1), "ts": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "n": name, "e": round(elev)}
+
+
 def keep_complete(new, prev, keys, now):
     """Fehlen einem Gebiet plötzlich Anlagen oder Pisten, gilt bis zu 24 h der letzte vollständige Stand (chk = dessen Abrufzeit)."""
     def size(a):
@@ -1783,6 +1856,19 @@ def main():
         except Exception as e:
             log("WEATHER FAIL", repr(e))
             out["weather"] = {**(pw if pw.get("src") == "MeteoSwiss" else {}), "ok": False}
+
+    # Gemessene Temperaturen für "Jetzt" (jeder Lauf; SLF-Werte kommen aus dem SLF-Abruf oben)
+    smn = {}
+    for code in sorted({s[1] for s in WX_OBS.values() if s[0] == "smn"}):
+        try:
+            smn[code] = parse_smn_temp(get(SMN_T_URL.format(s=code.lower())).text)
+        except Exception as e:
+            log("SMN FAIL", code, repr(e))
+    try:
+        out["weather"]["obs"] = build_wx_obs(out.get("slf") or {}, smn, now, pw.get("obs"))
+    except Exception as e:
+        log("OBS FAIL", repr(e))
+        out["weather"]["obs"] = {}
 
     # Niederschlagsradar (offizielles 1-km-MeteoSwiss-Radar PRECIP -2h + Prognose +12h)
     prev_rad = prev.get("radar") or {}
