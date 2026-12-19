@@ -17,9 +17,9 @@ function pick(name) {
   assert.ok(src, `${name} nicht in index.html gefunden`);
   return src[0];
 }
-const NAMES = ["WORD", "CENTERS", "esc", "safePng", "st", "clamp01", "smooth", "sunAlt", "HOUR", "zh", "toMin", "HM_FMT", "nowMin", "hrTag", "old", "timeTxt", "pisteIndex",
+const NAMES = ["WORD", "CENTERS", "esc", "st", "clamp01", "smooth", "sunAlt", "HOUR", "zh", "toMin", "HM_FMT", "nowMin", "hrTag", "old", "timeTxt", "pisteIndex",
   "itemsOf", "JF_API", "JF_ST", "parseLive", "overlay", "isOut", "isDark", "applyHours", "derive", "rainNote", "chkMs", "stMs", "parseArch",
-  "PARKS", "nextDay", "inSeason", "TRANSIT_R", "TRANSIT_N", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast", "wxFix", "WXH", "WXA", "wxCtx"];
+  "PARKS", "nextDay", "inSeason", "TRANSIT_R", "TRANSIT_N", "transitAlert", "activeWarnings", "warnLive", "COMMUTER_RE", "areaClosed", "EXPOSED_RE", "LIFT_GUST", "liftThresholds", "wxGustWindow", "liftRisk", "areaWindForecast", "wxFix", "WXH", "WXA", "wxCtx", "RAD_COL", "rad", "lv95ToWgs", "radGeo", "radPick"];
 
 function app(now, data = {}, live = null, cur = "gw") {
   let t = Date.parse(now);
@@ -342,14 +342,14 @@ test("Seite: frisch, sonst gespeichert bei Hänger, Abbruch, Fehler oder vollem 
 test("Update übernimmt Karten aus dem alten Cache und räumt auf", async () => {
   const mk = o => { const m = new Map(Object.entries(o)); return { m, keys: async () => [...m.keys()].map(url => ({ url })), match: async q => m.get(q.url || q), put: async (q, r) => void m.set(q.url || q, r) }; };
   const now = JSON.parse(JSON.stringify(read("sw.js").match(/CACHE = "([^"]+)"/)[1]));
-  const all = { "cl-alt": mk({ [ROOT]: "seite", [ROOT + "assets/a.webp"]: "a", [ROOT + "assets/b.webp"]: "alt" }), [now]: mk({ [ROOT + "assets/b.webp"]: "neu" }) };
+  const all = { "cl-alt": mk({ [ROOT]: "seite", [ROOT + "assets/pano-gw.webp?v=3"]: "a", [ROOT + "assets/pano-fi.webp?v=3"]: "alt", [ROOT + "assets/radar-ch.webp?v=1"]: "gelöscht" }), [now]: mk({ [ROOT + "assets/pano-fi.webp?v=3"]: "neu" }) };
   const on = {};
   let claimed = 0, done;
   vm.runInNewContext(read("sw.js"), { self: { addEventListener: (t, f) => (on[t] = f), clients: { claim: async () => claimed++ } }, caches: { open: async k => all[k], keys: async () => Object.keys(all), delete: async k => delete all[k] }, location: { origin: "http://x" }, URL, Response, Promise, setTimeout });
   on.activate({ waitUntil: p => (done = p) });
   await done;
   assert.deepEqual(Object.keys(all), [now]);
-  assert.deepEqual([...all[now].m.entries()].sort(), [[ROOT + "assets/a.webp", "a"], [ROOT + "assets/b.webp", "neu"]]);
+  assert.deepEqual([...all[now].m.entries()].sort(), [[ROOT + "assets/pano-fi.webp?v=3", "neu"], [ROOT + "assets/pano-gw.webp?v=3", "a"]]); // gelöschte Dateien bleiben zurück
   assert.equal(claimed, 1);
 });
 
@@ -373,13 +373,8 @@ test("CSP-Hashes passen zu allen Script-Blöcken und keine Inline-Event-Handler"
   assert.ok(!/\son(?:load|error|click|input|change)=/i.test(html), "Keine Inline-Event-Handler erlaubt");
 });
 
-test("Sicherheits-Validierungen: safePng, parseArch und Prototype-Schutz", () => {
+test("Sicherheits-Validierungen: parseArch und Prototype-Schutz", () => {
   const c = app("2026-12-17T10:00:00+01:00");
-  assert.equal(c.safePng("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=");
-  assert.equal(c.safePng("data:image/svg+xml;base64,PHN2Zz4="), "");
-  assert.equal(c.safePng("javascript:alert(1)"), "");
-  assert.equal(c.safePng('data:image/png;base64,AA" onerror="x'), "");
-  assert.equal(c.safePng(null), "");
   assert.ok(c.parseArch("https://storage.roundshot.com/cams/123/2026-12-17/10-20-00/2026-12-17-10-20-00_optional.jpg?k=1"));
   assert.equal(c.parseArch("http://storage.roundshot.com/cams/123/2026-12-17/10-20-00/2026-12-17-10-20-00_optional.jpg"), null);
   assert.equal(c.parseArch("https://roundshot.com.evil.example/cams/123/2026-12-17/10-20-00/2026-12-17-10-20-00_optional.jpg"), null);
@@ -442,4 +437,98 @@ test("Service Worker löscht keine fremden Caches und cached keine Captive-Porta
   // Captive Portal liefert HTTP 200 text/html für data.json -> gespeicherte JSON-Antwort bleibt erhalten
   const portal = async () => new Response("<html>Login</html>", { status: 200, headers: { "content-type": "text/html" } });
   assert.equal(await sw({ url: "data.json", saved: { [ROOT + "data.json"]: '{"ok":true}' }, net: portal }), '{"ok":true}');
+});
+
+test("Radarflächen: LV95-Ringe werden zu GeoJSON, ungültige Klassen und Ringe fallen weg", () => {
+  const c = app("2026-12-18T10:00:00+01:00");
+  const [lon, lat] = c.lv95ToWgs(2600000, 1200000);
+  assert.ok(Math.abs(lon - 7.43863) < 1e-4 && Math.abs(lat - 46.95108) < 1e-4, `${lon} ${lat}`);
+  const sq = [1000, 1000, 10, 0, 0, 10, -10, 0]; // 1x1 km bei E 2580 / N 1200 km
+  const hole = [1002, 1002, 0, 5, 5, 0, 0, -5];
+  const f = { v: [[1, [sq]], [9, [sq, hole]], [0, [sq]], [10, [sq]], [2, [[1, 2, "3", 4, 5, 6]]], [3, [[1, 2, 3]], [sq]], [4, [[1, 2, 3, 4], hole]], "x"] };
+  const g = c.radGeo(f);
+  const j = x => JSON.parse(JSON.stringify(x));
+  assert.deepEqual(j(g.features.map(x => x.properties.c)), [1, 9, 3]);
+  const ring = g.features[0].geometry.coordinates[0][0];
+  assert.equal(ring.length, 5);
+  assert.deepEqual(j(ring[0]), j(ring[4]));
+  assert.deepEqual(j(ring[0]), j(c.lv95ToWgs(2580000, 1200000)));
+  assert.deepEqual(j(ring[1]), j(c.lv95ToWgs(2581000, 1200000)));
+  assert.equal(g.features[1].geometry.coordinates[0].length, 2); // Aussenring + Loch
+  assert.equal(g.features[2].geometry.coordinates.length, 1); // kaputtes Polygon fällt weg, das gültige bleibt
+  assert.equal(c.radGeo(f), g); // je Frame nur einmal umgerechnet
+  for (const bad of [null, {}, { v: "x" }, { v: [[1, "x"]] }, { img: "data:image/png;base64,AA" }]) assert.equal(c.radGeo(bad).features.length, 0);
+});
+
+test("Radar-Kacheln: einmal laden, frisch aus dem Cache, Byte-Grenze schont die Übersicht, alte werden erneuert", async () => {
+  // Cache-Nachbau mit Kopfzeilen, damit x-cl-at / x-cl-size wie im Browser erhalten bleiben
+  const mk = () => { const m = new Map(); return { m, keys: async () => [...m.keys()].map(url => ({ url })), match: async q => { const v = m.get(q.url || q); return v && new Response(v.body, { headers: v.headers }); }, put: async (q, r) => void m.set(q.url || q, { body: await r.text(), headers: Object.fromEntries(r.headers) }), delete: async q => m.delete(q.url || q) }; };
+  const src = read("sw.js"), budget = +src.match(/TILE_BYTES = ([\d.e]+)/)[1], tiles = src.match(/TILES = "([^"]+)"/)[1], now = src.match(/CACHE = "([^"]+)"/)[1];
+  const all = { [tiles]: mk(), [now]: mk(), "cl-v1": mk() };
+  const on = {};
+  let calls = 0, body = "pbf", net = async () => new Response(body, { status: 200, headers: { "content-type": "application/x-protobuf" } });
+  vm.runInNewContext(src, { self: { addEventListener: (t, f) => (on[t] = f), clients: { claim: async () => {} } }, caches: { open: async k => (all[k] ||= mk()), keys: async () => Object.keys(all), delete: async k => delete all[k] }, location: { origin: "http://x" }, fetch: (...a) => (calls++, net(...a)), URL, Response, Headers, Promise, setTimeout, Date });
+  const get = async url => { let res; const wait = []; on.fetch({ request: { method: "GET", url, mode: "cors" }, respondWith: r => (res = r), waitUntil: p => wait.push(p) }); if (!res) return null; const t = await (await res).text(); await Promise.all(wait); await Promise.all(wait); return t; };
+  const Z = (z, i) => `https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.relief.vt/v1.0.0/${z}/1/${i}.pbf`;
+  assert.equal(await get(Z(7, 0)), "pbf");
+  assert.equal(calls, 1);
+  const stored = all[tiles].m.get(Z(7, 0));
+  assert.ok(+stored.headers["x-cl-at"] > 0 && stored.headers["x-cl-size"] === "3", "eigene Zeit und Grösse gespeichert");
+  net = off;
+  assert.equal(await get(Z(7, 0)), "pbf"); // ohne Netz aus dem Cache
+  assert.equal(calls, 1, "frische Kachel wird nicht neu geladen");
+  net = async () => new Response("<html>Login</html>", { status: 200, headers: { "content-type": "text/html" } });
+  await get(Z(7, 1));
+  assert.ok(!all[tiles].m.has(Z(7, 1)), "Captive-Portal-Seite wird nicht als Kachel gespeichert");
+  // Byte-Grenze: 30 Übersichtskacheln + 60 Detailkacheln je 200 KB = 18 MB > 15 MB
+  const size = 200e3, put = (u, at) => all[tiles].m.set(u, { body: "x", headers: { "x-cl-at": String(at), "x-cl-size": String(size) } });
+  all[tiles].m.clear();
+  for (let i = 0; i < 30; i++) put(Z(6, i), Date.now() - 1000 + i);
+  for (let i = 0; i < 60; i++) put(Z(10, i), Date.now() - 2000 + i);
+  net = async () => new Response("pbf", { status: 200 });
+  await get(Z(9, 99));
+  const kept = [...all[tiles].m.keys()], total = kept.reduce((n, u) => n + +all[tiles].m.get(u).headers["x-cl-size"], 0);
+  assert.ok(total <= budget, `${total} <= ${budget}`);
+  assert.equal(kept.filter(u => u.includes("/6/1/")).length, 30, "Übersicht bleibt");
+  assert.ok(kept.includes(Z(9, 99)), "die eben geladene Kachel bleibt");
+  assert.ok(!kept.includes(Z(10, 0)) && kept.includes(Z(10, 59)), "älteste Detailkacheln fallen zuerst");
+  // Genutzte Kachel: x-cl-used wird nachgeführt (ohne Netz, x-cl-at bleibt), und sie fällt nach der letzten Nutzung
+  all[tiles].m.clear();
+  const old = String(Date.now() - 3 * 864e5);
+  for (let i = 0; i < 80; i++) all[tiles].m.set(Z(10, i), { body: "x", headers: { "x-cl-at": old, "x-cl-used": String(Date.now() - 2 * 864e5 + i), "x-cl-size": String(size) } });
+  const before = calls;
+  assert.equal(await get(Z(10, 0)), "x");
+  assert.equal(calls, before, "Nachführen braucht kein Netz");
+  assert.equal(all[tiles].m.get(Z(10, 0)).headers["x-cl-at"], old);
+  assert.ok(+all[tiles].m.get(Z(10, 0)).headers["x-cl-used"] > Date.now() - 6e4);
+  await get(Z(9, 100));
+  assert.ok(all[tiles].m.has(Z(10, 0)) && !all[tiles].m.has(Z(10, 1)), "zuletzt genutzt bleibt, länger ungenutzt fällt");
+  // Alte oder ungestempelte Kachel (frühere Version): sofort aus dem Cache, im Hintergrund erneuert
+  all[tiles].m.set(Z(8, 1), { body: "uralt", headers: { "x-cl-at": "1", "x-cl-size": "5" } });
+  all[tiles].m.set(Z(8, 2), { body: "ohne", headers: {} });
+  net = async () => new Response("frisch", { status: 200 });
+  assert.equal(await get(Z(8, 1)), "uralt");
+  assert.equal(all[tiles].m.get(Z(8, 1)).body, "frisch");
+  assert.equal(await get(Z(8, 2)), "ohne");
+  assert.equal(all[tiles].m.get(Z(8, 2)).body, "frisch");
+  assert.equal(await get("https://evil.example/tiles/ch.swisstopo.base.vt/1.pbf"), null);
+  assert.equal(await get("https://vectortiles.geo.admin.ch/styles/x.json"), null);
+  let done;
+  on.activate({ waitUntil: p => (done = p) });
+  await done;
+  assert.deepEqual(Object.keys(all).sort(), [now, tiles].sort());
+});
+
+test("Radar behält beim neuen Zeichnen die gezeigte Zeit, «Jetzt» folgt dem neuesten Frame", () => {
+  const c = app("2026-12-18T10:00:00+01:00");
+  const fr = ts => ts.map(([t, fc]) => ({ t, fc }));
+  const a = fr([[100], [200], [300], [400, 1], [500, 1]]);
+  assert.deepEqual([...c.radPick(a, 0)], [2, 2]); // Jetzt = letzter gemessener Frame
+  assert.deepEqual([...c.radPick(a, 200)], [2, 1]); // angehaltene Archivzeit bleibt
+  assert.deepEqual([...c.radPick(a, 500)], [2, 4]); // Prognosezeit bleibt
+  const b = fr([[200], [300], [400], [500, 1]]); // neue Daten: Fenster um einen Frame weiter
+  assert.deepEqual([...c.radPick(b, 200)], [2, 0]); // dieselbe Zeit, anderer Index
+  assert.deepEqual([...c.radPick(b, 100)], [2, 2]); // Zeit nicht mehr vorhanden -> Jetzt
+  assert.deepEqual([...c.radPick(b, 0)], [2, 2]);
+  assert.deepEqual([...c.radPick(fr([[1, 1], [2, 1]]), 0)], [1, 1]); // nur Prognose: letzter Frame
 });

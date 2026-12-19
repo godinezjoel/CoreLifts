@@ -5,7 +5,7 @@
 3. MeteoSwiss Open Data, Lokalprognosen (per HTTP-Range-Suche, ~1.7 MB statt ~137 MB)
 Fällt eine Quelle aus, bleibt der letzte gute Stand aus der bisherigen data.json erhalten.
 """
-import base64
+import bisect
 import concurrent.futures as cf
 import datetime as dt
 import json
@@ -85,24 +85,15 @@ RADAR_STAC = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.
 RADAR_META_POINTS = f"{MS}/ogd-local-forecasting_meta_point.csv"
 RADAR_CCS4 = (710, 640, 2255000, 1480000)  # (W, H, E0, N1) in LV95 (1 km/px)
 RADAR_CROP = (225, 180, 360, 230)  # (c0, r0, w, h) -> E 2480..2840 km, N 1070..1300 km
-RADAR_THRESH = (0.08, 0.25, 0.63, 1.6, 4.0, 10.0, 25.0, 63.0)
-SNOW_THRESH = (0.08, 0.4, 1.2, 3.5)
-RADAR_PAL = (
-    (0, 0, 0, 0),
-    (147, 197, 253, 165),
-    (56, 189, 248, 205),
-    (2, 132, 199, 225),
-    (34, 197, 94, 235),
-    (234, 179, 8, 242),
-    (249, 115, 22, 248),
-    (239, 68, 68, 252),
-    (217, 70, 239, 255),
-    # Schnee-Palette (Indizes 9..12): Eisweiss -> Eisblau -> Lavendel -> Violett
-    (224, 242, 254, 175),
-    (186, 230, 253, 215),
-    (196, 181, 253, 235),
-    (167, 139, 250, 250),
-)
+# Klassengrenzen der MeteoSwiss-Niederschlagskarte (mm/h): Klasse k = THRESH[k-1] .. THRESH[k]
+RADAR_THRESH = (0.2, 1.0, 2.0, 4.0, 6.0, 10.0, 20.0, 40.0, 60.0)
+RADAR_SIMPLIFY = 0.15  # km Toleranz beim Vereinfachen der Konturen (Gitter: 1 km)
+# Obergrenze je Frame (JSON-Bytes), damit data.json auf dem Handy klein bleibt. Reicht stärkeres Vereinfachen nicht,
+# wird auf einem gröberen Raster nachgezeichnet (km je Zelle, Maximum der Zellen: starke Gewitterkerne bleiben).
+# Raster mit mehr als RADAR_MAX_CROSSINGS Konturschnitten werden gar nicht erst versucht (zu gross, zu langsam).
+RADAR_MAX_BYTES = 45_000
+RADAR_GRIDS = (1, 2, 4, 8, 16)
+RADAR_MAX_CROSSINGS = 20_000
 RADAR_DISK = [
     (dx, dy, 1.0 - (dx * dx + dy * dy) / 22.0)
     for dy in range(-4, 5)
@@ -115,7 +106,6 @@ SESSION.headers.update(UA)
 _ADAPTER = HTTPAdapter(pool_connections=16, pool_maxsize=16)
 SESSION.mount("https://", _ADAPTER)
 _SLF_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
-_SAFE_PNG_RE = re.compile(r"^data:image/png;base64,[A-Za-z0-9+/=]+$")
 MAX_HTTP_BYTES = 10_000_000
 MAX_CSV_BYTES = 60_000_000
 AREA_MAP = {"grindelwald_wengen": "gw", "grindelwald_first": "fi", "muerren_schilthorn": "mu"}
@@ -1132,45 +1122,308 @@ def _wgs_to_lv95(lon, lat):
     return e, n
 
 
-def _png_chunk(tag, data):
-    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+def _contour_rings(pad, pw, ph, cells, t):
+    """Marching Squares: geschlossene Konturringe um alle Gitterpunkte >= t.
+
+    pad ist ein mit 0 umrandetes Gitter (pw x ph), Punkt (i, j) liegt bei (i - 0.5, j - 0.5) km im Ausschnitt
+    (x nach Osten, y nach Süden). Ringe laufen so, dass das Innere rechts liegt: Aussenringe haben dadurch
+    positive, Löcher negative Fläche. Sattelzellen entscheidet der Mittelwert der vier Ecken.
+    """
+    nxt, pts = {}, {}
+
+    def edge(i0, j0, i1, j1, v0, v1, eid):
+        if eid not in pts:
+            f = (t - v0) / (v1 - v0)
+            pts[eid] = (i0 - 0.5 + (i1 - i0) * f, j0 - 0.5 + (j1 - j0) * f)
+        return eid
+
+    for i, j, mn, mx in cells:
+        if mx < t or mn >= t:
+            continue
+        o = j * pw + i
+        a, b, c, d = pad[o], pad[o + 1], pad[o + pw + 1], pad[o + pw]
+        ins = (a >= t, b >= t, c >= t, d >= t)
+        # Kanten im Uhrzeigersinn (y nach unten): oben a->b, rechts b->c, unten c->d, links d->a
+        cand = (
+            (ins[0], ins[1], lambda: edge(i, j, i + 1, j, a, b, o * 2)),
+            (ins[1], ins[2], lambda: edge(i + 1, j, i + 1, j + 1, b, c, (o + 1) * 2 + 1)),
+            (ins[2], ins[3], lambda: edge(i, j + 1, i + 1, j + 1, d, c, (o + pw) * 2)),
+            (ins[3], ins[0], lambda: edge(i, j, i, j + 1, a, d, o * 2 + 1)),
+        )
+        cross = [(p, mk()) for p, q, mk in cand if p != q]  # p True: Kante verlässt das Innere
+        n = len(cross)
+        joined = n == 4 and (a + b + c + d) / 4.0 >= t
+        for k, (out, eid) in enumerate(cross):
+            if out:
+                # Ausgang -> Eingang: getrennte Sattel isolieren die inneren Ecken, verbundene die äusseren
+                nxt[eid] = cross[(k + 1) % n][1] if joined else cross[(k - 1) % n][1]
+    rings = []
+    while nxt:
+        start, eid = next(iter(nxt.items()))
+        ring = [pts[start]]
+        del nxt[start]
+        while eid != start:
+            ring.append(pts[eid])
+            eid = nxt.pop(eid)
+        rings.append(ring)
+    return rings
 
 
-def _encode_png_indexed(w, h, idx_bytes):
-    """Schreibt ein kompaktes 4-Bit-indiziertes RGBA-PNG (Pure Stdlib, ohne Pillow)."""
-    ihdr = struct.pack(">IIBBBBB", w, h, 4, 3, 0, 0, 0)
-    plte = b"".join(bytes(c[:3]) for c in RADAR_PAL)
-    trns = bytes(c[3] for c in RADAR_PAL)
-    raw = bytearray()
+def _ring_area(r):
+    return sum(r[k - 1][0] * r[k][1] - r[k][0] * r[k - 1][1] for k in range(len(r))) / 2.0
+
+
+def _simplify_ring(r, tol=RADAR_SIMPLIFY):
+    """Douglas-Peucker auf einem geschlossenen Ring (Anker: erster Punkt und der am weitesten entfernte)."""
+    n = len(r)
+    if n < 6:
+        return r
+    x0, y0 = r[0]
+    far = max(range(n), key=lambda k: (r[k][0] - x0) ** 2 + (r[k][1] - y0) ** 2)
+    keep = {0, far}
+    stack = [(0, far), (far, n)]
+    tol2 = tol * tol
+    while stack:
+        s, e = stack.pop()
+        if e - s < 2:
+            continue
+        (ax, ay), (bx, by) = r[s], r[e % n]
+        dx, dy = bx - ax, by - ay
+        ll = dx * dx + dy * dy or 1e-12
+        best, bk = -1.0, -1
+        for k in range(s + 1, e):
+            px, py = r[k]
+            cr = (px - ax) * dy - (py - ay) * dx
+            d2 = cr * cr / ll
+            if d2 > best:
+                best, bk = d2, k
+        if best > tol2:
+            keep.add(bk)
+            stack += [(s, bk), (bk, e)]
+    return [r[k] for k in sorted(keep)]
+
+
+def _in_ring(x, y, r):
+    inside = False
+    for k in range(len(r)):
+        (x1, y1), (x2, y2) = r[k - 1], r[k]
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _encode_ring(r):
+    """Ring -> flache Ganzzahlen in 0.1 km: erster Punkt absolut, danach Differenzen (ohne Schlusspunkt)."""
+    out, px, py = [], 0, 0
+    for x, y in r:
+        qx, qy = int(round(x * 10)), int(round(y * 10))
+        if out and qx == px and qy == py:
+            continue
+        out += [qx - px, qy - py]
+        px, py = qx, qy
+    return out if len(out) >= 6 else None
+
+
+def _decode_ring(e):
+    pts, x, y = [], 0, 0
+    for i in range(0, len(e), 2):
+        x, y = x + e[i], y + e[i + 1]
+        pts.append((x, y))
+    return pts
+
+
+def _encoded_area(e):
+    return _ring_area(_decode_ring(e))
+
+
+def _reverse_encoded(e):
+    """Kodierten Ring (siehe _encode_ring) in umgekehrter Richtung, mit exakt denselben Punkten."""
+    pts = _decode_ring(e)[::-1]
+    out, px, py = [], 0, 0
+    for x, y in pts:
+        out += [x - px, y - py]
+        px, py = x, y
+    return out
+
+
+def _radar_contours(vals, w, h):
+    """Exakte Konturen je MeteoSwiss-Schwelle samt Zuordnung der Löcher, unabhängig von der späteren Vereinfachung.
+
+    Ergebnis: (levels, bands) oder None wenn trocken. levels[k] = [(ring, fläche), ...] für Schwelle k.
+    bands[k] = (aussen, löcher) für Klasse k+1 = Fläche >= Schwelle k ohne Fläche >= Schwelle k+1; Einträge sind
+    (stufe, index) in levels, Ringe der Stufe k+1 gehören umgekehrt dazu. löcher = [((stufe, index), aussen_index)].
+    Löcher werden auf den exakten Ringen zugeordnet, weil die Konturen mehrerer Klassen an steilen Kanten nur Meter
+    auseinanderliegen.
+    """
+    pw, ph = w + 2, h + 2
+    pad = [0.0] * (pw * ph)
     for y in range(h):
-        raw.append(0)
-        row = idx_bytes[y * w:(y + 1) * w]
-        for x in range(0, w, 2):
-            hi = row[x] & 0x0F
-            lo = (row[x + 1] & 0x0F) if x + 1 < w else 0
-            raw.append((hi << 4) | lo)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", ihdr)
-        + _png_chunk(b"PLTE", plte)
-        + _png_chunk(b"tRNS", trns)
-        + _png_chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-        + _png_chunk(b"IEND", b"")
-    )
+        row = vals[y * w:(y + 1) * w]
+        o = (y + 1) * pw + 1
+        pad[o:o + w] = [v if math.isfinite(v) else 0.0 for v in row]
+    cells = []
+    for j in range(ph - 1):
+        o = j * pw
+        for i in range(pw - 1):
+            a, b, c, d = pad[o + i], pad[o + i + 1], pad[o + pw + i + 1], pad[o + pw + i]
+            mx = max(a, b, c, d)
+            if mx >= RADAR_THRESH[0]:
+                cells.append((i, j, min(a, b, c, d), mx))
+    if not cells:
+        return None
+    levels = []
+    for t in RADAR_THRESH:
+        lv = []
+        # Werte genau auf der Schwelle gehören zur Klasse (MeteoSwiss: «0.2 bis 1»): minimal tiefere Schwelle,
+        # damit sie einen kleinen, aber echten Ring bekommen
+        for r in _contour_rings(pad, pw, ph, cells, t - 1e-6):
+            a = _ring_area(r) if len(r) >= 3 else 0.0
+            if a:
+                lv.append((r, a))
+        levels.append(lv)
+    bands, cell = [], 8.0  # km je Feld des groben Suchgitters
+    for k in range(len(levels)):
+        members = [(k, i) for i in range(len(levels[k]))] + [(k + 1, i) for i in range(len(levels[k + 1]) if k + 1 < len(levels) else 0)]
+        outers, holes = [], []
+        for ref in members:
+            a = levels[ref[0]][ref[1]][1] * (1 if ref[0] == k else -1)
+            (outers if a > 0 else holes).append((abs(a), ref))
+        outers.sort()
+        grid = {}
+        for n, (_, (lv, i)) in enumerate(outers):
+            r = levels[lv][i][0]
+            xs, ys = [p[0] for p in r], [p[1] for p in r]
+            for gy in range(int(min(ys) // cell), int(max(ys) // cell) + 1):
+                for gx in range(int(min(xs) // cell), int(max(xs) // cell) + 1):
+                    grid.setdefault((gx, gy), []).append(n)
+        pairs = []
+        for _, ref in holes:
+            x, y = levels[ref[0]][ref[1]][0][0]
+            for n in grid.get((int(x // cell), int(y // cell)), ()):  # kleinste umschliessende Aussenfläche zuerst
+                lv, i = outers[n][1]
+                if _in_ring(x, y, levels[lv][i][0]):
+                    pairs.append((ref, n))
+                    break
+        bands.append(([ref for _, ref in outers], pairs))
+    return levels, bands
 
 
-def _radar_bin(v, snow=False):
-    if not (v >= RADAR_THRESH[0]):
-        return 0
-    if snow:
-        for idx, th in enumerate(SNOW_THRESH[1:], 9):
-            if v < th:
-                return idx
-        return 12
-    for idx, th in enumerate(RADAR_THRESH[1:], 1):
-        if v < th:
-            return idx
-    return len(RADAR_THRESH)
+def _radar_bands(contours, tol=RADAR_SIMPLIFY):
+    """Klassenflächen aus _radar_contours, vereinfacht mit tol (km).
+
+    Jede Kontur wird genau einmal vereinfacht und kodiert: als Rand der Klasse darüber und umgekehrt als Loch der
+    Klasse darunter ist sie so dieselbe Linie. Weil benachbarte Konturen einzeln vereinfacht werden, können sie
+    sich um höchstens etwa tol schneiden; grössere Spalten oder Überlappungen gibt es nicht.
+    """
+    if not contours:
+        return []
+    levels, bands = contours
+    enc = []
+    for lv in levels:
+        row = []
+        for r, a in lv:
+            e = _encode_ring(_simplify_ring(r, tol))
+            if not (e and _encoded_area(e) * a > 0):
+                # Zu klein für 0.1 km: Regenflächen bleiben als kleine Raute sichtbar (Gewitterkerne!), trockene Löcher
+                # und gerundete Splitter mit Richtungswechsel fallen weg
+                e = _radar_dot(r) if a > 0 else None
+            row.append(e)
+        enc.append(row)
+    ring = lambda k, ref: enc[ref[0]][ref[1]] if ref[0] == k else (enc[ref[0]][ref[1]] and _reverse_encoded(enc[ref[0]][ref[1]]))
+    out = []
+    for k, (outers, pairs) in enumerate(bands):
+        polys = [[ring(k, ref)] for ref in outers]
+        for ref, n in pairs:
+            if polys[n][0]:
+                e = ring(k, ref)
+                if e:
+                    polys[n].append(e)
+        polys = [p for p in polys if p[0]]
+        if polys:
+            out.append([k + 1] + polys)
+    return out
+
+
+def _radar_dot(r, d=0.3):
+    """Kleinste sichtbare Fläche um einen zu kleinen Ring: Raute mit 0.6 km Durchmesser, Aussenring-Richtung."""
+    cx, cy = sum(p[0] for p in r) / len(r), sum(p[1] for p in r) / len(r)
+    return _encode_ring([(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)])
+
+
+def radar_shapes(vals, w, h, tol=RADAR_SIMPLIFY):
+    """Zeichnet das Gitter (w x h, Zeile 0 = Norden, mm/h) als Flächen je MeteoSwiss-Klasse nach.
+
+    Ergebnis: [[klasse, polygon, ...], ...] mit polygon = [aussenring, loch, ...] (siehe _encode_ring).
+    Die Klassen überlappen sich nicht: Klasse k ist die Fläche >= THRESH[k-1] ohne die Fläche >= THRESH[k].
+    """
+    return _radar_bands(_radar_contours(vals, w, h), tol)
+
+
+def _radar_coarse(vals, w, h, f):
+    """Gitter auf f x f km zusammengefasst (Maximum je Block, ungültige Werte gelten als trocken)."""
+    if f == 1:
+        return vals, w, h
+    w2, h2 = -(-w // f), -(-h // f)
+    out = [0.0] * (w2 * h2)
+    for y in range(h):
+        o, r = (y // f) * w2, y * w
+        for x in range(w):
+            v = vals[r + x]
+            if math.isfinite(v) and v > out[o + x // f]:
+                out[o + x // f] = v
+    return out, w2, h2
+
+
+def _radar_crossings(vals, w, h):
+    """Anzahl Konturschnitte zwischen Nachbarzellen über alle Klassen (Mass für Grösse und Rechenzeit)."""
+    b = [bisect.bisect_right(RADAR_THRESH, v) if math.isfinite(v) else 0 for v in vals]
+    n = 0
+    for y in range(h):
+        r = y * w
+        n += sum(abs(b[r + x] - b[r + x + 1]) for x in range(w - 1))
+        if y < h - 1:
+            n += sum(abs(b[r + x] - b[r + w + x]) for x in range(w))
+    return n
+
+
+def radar_frame_shapes(vals, w, h):
+    """radar_shapes mit höchstens RADAR_MAX_BYTES: erst fein, dann stärker vereinfacht, dann auf gröberem Raster."""
+    size = lambda v: len(json.dumps(v, separators=(",", ":")))
+    for f in RADAR_GRIDS:
+        g, gw, gh = _radar_coarse(vals, w, h, f)
+        if f < RADAR_GRIDS[-1] and _radar_crossings(g, gw, gh) > RADAR_MAX_CROSSINGS:
+            continue
+        c = _radar_contours(g, gw, gh)
+        if c and f > 1:  # Koordinaten in km: Zellmitte X+0.5 des groben Rasters liegt bei f*(X+0.5)
+            c = ([[([(x * f, y * f) for x, y in r], a * f * f) for r, a in lv] for lv in c[0]], c[1])
+        for k in (1, 2, 3.3):  # nur vereinfachen, nie Flecken weglassen: kleine starke Zellen sind die wichtigsten
+            v = _radar_bands(c, k * RADAR_SIMPLIFY * f)
+            if size(v) <= RADAR_MAX_BYTES:
+                return v
+    log("radar frame über RADAR_MAX_BYTES auch auf", RADAR_GRIDS[-1], "km")
+    return []
+
+
+def radar_fallback(prev_rad):
+    """Letzter Radarstand bei Fehler (ok: False), nur Frames im aktuellen Format (frühere Versionen hatten PNGs)."""
+    keep = [f for f in (prev_rad.get("frames") or []) if isinstance(f, dict) and "t" in f and valid_shapes(f.get("v"))]
+    return {**prev_rad, "frames": keep, "ok": False} if keep else None
+
+
+def valid_shapes(v):
+    """Prüft das Flächenformat aus radar_shapes (für wiederverwendete Frames aus prev.json)."""
+    if not isinstance(v, list):
+        return False
+    for cls in v:
+        if not (isinstance(cls, list) and len(cls) >= 2 and type(cls[0]) is int and 1 <= cls[0] <= len(RADAR_THRESH)):
+            return False
+        for poly in cls[1:]:
+            if not (isinstance(poly, list) and poly):
+                return False
+            for ring in poly:
+                if not (isinstance(ring, list) and len(ring) >= 6 and len(ring) % 2 == 0 and all(type(n) is int for n in ring)):
+                    return False
+    return True
 
 
 def _extract_rzc_grid(h5_bytes):
@@ -1199,23 +1452,14 @@ def _extract_rzc_grid(h5_bytes):
 
 
 def decode_rzc_frame(h5_bytes, ts):
-    """Rendert einen 1-km-MeteoSwiss-Radarframe (LV95-Ausschnitt Schweiz) als kompaktes PNG + Kennzahlen."""
+    """Zeichnet einen 1-km-MeteoSwiss-Radarframe (LV95-Ausschnitt Schweiz) als Klassenflächen nach + Werte je Gebiet."""
     vals = _extract_rzc_grid(h5_bytes)
     gw, _, e0, n1 = RADAR_CCS4
     c0, r0, cw, ch = RADAR_CROP
-    buf = bytearray(cw * ch)
-    mx = 0.0
-    wet = 0
+    crop = []
     for y in range(ch):
         src_off = (r0 + y) * gw + c0
-        dst_off = y * cw
-        for x in range(cw):
-            v = vals[src_off + x]
-            if math.isfinite(v) and v >= RADAR_THRESH[0]:
-                buf[dst_off + x] = _radar_bin(v)
-                wet += 1
-                if v > mx:
-                    mx = v
+        crop += vals[src_off:src_off + cw]
     at = {}
     for k, (lon, lat) in CENTERS.items():
         e, n = _wgs_to_lv95(lon, lat)
@@ -1233,27 +1477,16 @@ def decode_rzc_frame(h5_bytes, ts):
                         if math.isfinite(v) and v > best:
                             best = v
         at[k] = round(best, 1)
-    img = "data:image/png;base64," + base64.b64encode(_encode_png_indexed(cw, ch, buf)).decode("ascii") if wet else ""
-    return {
-        "t": int(ts),
-        "fc": False,
-        "img": img,
-        "max": round(mx, 1),
-        "cov": round(wet / (cw * ch) * 100.0, 1),
-        "at": at,
-    }
+    return {"t": int(ts), "fc": False, "v": radar_frame_shapes(crop, cw, ch), "at": at}
 
 
 def build_forecast_radar_frame(ts, wet_pts, temps):
-    """Rendert einen stündlichen MeteoSwiss-Prognoseframe (Regen vs. Schnee) auf das 360x230 LV95-Gitter."""
+    """Zeichnet einen stündlichen MeteoSwiss-Prognoseframe auf das 360x230 LV95-Gitter (Schnee nur je Gebiet)."""
     _, _, cw, ch = RADAR_CROP
     grid_v = [0.0] * (cw * ch)
     grid_s = bytearray(cw * ch)
-    mx = 0.0
     for key, x, y, v in wet_pts:
         is_snow = 1 if (temps.get(key) is not None and temps[key] <= 1.0) else 0
-        if v > mx:
-            mx = v
         for dx, dy, wt in RADAR_DISK:
             nx, ny = x + dx, y + dy
             if 0 <= nx < cw and 0 <= ny < ch:
@@ -1262,12 +1495,6 @@ def build_forecast_radar_frame(ts, wet_pts, temps):
                 if val > grid_v[off]:
                     grid_v[off] = val
                     grid_s[off] = is_snow
-    buf = bytearray(cw * ch)
-    wet = 0
-    for i, val in enumerate(grid_v):
-        if val >= RADAR_THRESH[0]:
-            buf[i] = _radar_bin(val, snow=bool(grid_s[i]))
-            wet += 1
     at, at_s = {}, {}
     for k, (lon, lat) in CENTERS.items():
         e, n = _wgs_to_lv95(lon, lat)
@@ -1288,25 +1515,7 @@ def build_forecast_radar_frame(ts, wet_pts, temps):
         at[k] = round(best, 1)
         if best >= RADAR_THRESH[0] and sn:
             at_s[k] = 1
-    img = ""
-    if wet:
-        sw, sh = cw // 2, ch // 2
-        small = bytearray(sw * sh)
-        for y in range(sh):
-            r0, r1 = (y * 2) * cw, (y * 2 + 1) * cw
-            out_r = y * sw
-            for x in range(sw):
-                x2 = x * 2
-                small[out_r + x] = max(buf[r0 + x2], buf[r0 + x2 + 1], buf[r1 + x2], buf[r1 + x2 + 1])
-        img = "data:image/png;base64," + base64.b64encode(_encode_png_indexed(sw, sh, small)).decode("ascii")
-    out = {
-        "t": int(ts),
-        "fc": True,
-        "img": img,
-        "max": round(mx, 1),
-        "cov": round(wet / (cw * ch) * 100.0, 1),
-        "at": at,
-    }
+    out = {"t": int(ts), "fc": True, "v": radar_frame_shapes(grid_v, cw, ch), "at": at}
     if at_s:
         out["sn"] = at_s
     return out
@@ -1433,8 +1642,7 @@ def parse_radar(now, prev_frames=None):
         and not f.get("fc")
         and "t" in f
         and "at" in f
-        and isinstance(f.get("img"), str)
-        and (f["img"] == "" or bool(_SAFE_PNG_RE.match(f["img"])))
+        and valid_shapes(f.get("v"))
     }
 
     def fetch_one(item):
@@ -1898,7 +2106,7 @@ def main():
         prev_fc = [
             f for f in (prev_rad.get("frames") or [])
             if isinstance(f, dict) and f.get("fc") and f.get("t", 0) > live_last
-            and isinstance(f.get("img"), str) and (f["img"] == "" or bool(_SAFE_PNG_RE.match(f["img"])))
+            and valid_shapes(f.get("v"))
         ]
         if ms_run and prev_rad.get("fc_run") == ms_run and len(prev_fc) >= 8:
             fc_frames = prev_fc
@@ -1920,8 +2128,9 @@ def main():
         out["radar"] = rad
     except Exception as e:
         log("RADAR FAIL", repr(e))
-        if prev_rad.get("frames"):
-            out["radar"] = {**prev_rad, "ok": False}
+        fallback = radar_fallback(prev_rad)
+        if fallback:
+            out["radar"] = fallback
 
     # ÖV-Störungswarnung Münsingen <-> Skigebiet: morgens Hinfahrt, abends Rückfahrt
     pt = prev.get("transit") or {}

@@ -250,15 +250,16 @@ class TestUpdate(unittest.TestCase):
         vals[rr * 710 + rc] = 3.5
         fake_h5 = b"\x89HDF\r\n\x1a\n" + zlib.compress(struct.pack(f">{len(vals)}d", *vals))
         frame = update.decode_rzc_frame(fake_h5, 1797342300)
-        self.assertTrue(frame["img"].startswith("data:image/png;base64,"))
-        self.assertEqual(frame["max"], 3.5)
+        # Ein nasser Pixel (3.5 mm/h, Klasse 2 bis 4 mm/h) wird zu je einer Fläche der Klassen 1 bis 3 rund um den Punkt
+        self.assertEqual([c[0] for c in frame["v"]], [1, 2, 3])
+        self.assertTrue(update.valid_shapes(frame["v"]))
+        self.assertNotIn("img", frame)
         self.assertEqual(frame["at"]["gw"], 3.5)
         self.assertEqual(frame["at"]["ad"], 0.0)
-        # Dry frame produces empty img
+        # Trockener Frame: keine Flächen
         dry_h5 = b"\x89HDF\r\n\x1a\n" + zlib.compress(struct.pack(f">{len(vals)}d", *([0.0] * len(vals))))
         dry = update.decode_rzc_frame(dry_h5, 1797342300)
-        self.assertEqual(dry["img"], "")
-        self.assertEqual(dry["max"], 0.0)
+        self.assertEqual(dry["v"], [])
         # Forecast frame with snow at Grindelwald-Wengen (-2.5 C) and rain at Adelboden (+4.0 C)
         eg_e, eg_n = update._wgs_to_lv95(7.955, 46.595)
         ad_e, ad_n = update._wgs_to_lv95(7.510, 46.463)
@@ -272,7 +273,8 @@ class TestUpdate(unittest.TestCase):
             {k1: -2.5, k2: 4.0},
         )
         self.assertTrue(fc["fc"])
-        self.assertTrue(fc["img"].startswith("data:image/png;base64,"))
+        self.assertEqual([c[0] for c in fc["v"]], [1, 2, 3])
+        self.assertTrue(update.valid_shapes(fc["v"]))
         self.assertEqual(fc["at"]["gw"], 2.2)
         self.assertEqual(fc["sn"].get("gw"), 1)
         self.assertNotIn("ad", fc["sn"])
@@ -280,6 +282,112 @@ class TestUpdate(unittest.TestCase):
         with patch.object(update, "get", return_value=Mock(json=lambda: {"assets": {}})):
             with self.assertRaises(ValueError):
                 update.parse_radar(dt.datetime(2026, 12, 15, 13, 50, tzinfo=dt.timezone.utc))
+
+    def test_radar_shapes(self):
+        """Konturen je MeteoSwiss-Klasse: lückenlos, ohne Überlappung, mit Löchern, Schnitt am Gitterrand."""
+        import math
+
+        def decode(r):
+            pts, x, y = [], 0, 0
+            for i in range(0, len(r), 2):
+                x, y = x + r[i], y + r[i + 1]
+                pts.append((x / 10, y / 10))
+            return pts
+
+        def cls_at(shapes, px, py):
+            hits = [c[0] for c in shapes for p in c[1:]
+                    if update._in_ring(px, py, decode(p[0])) and not any(update._in_ring(px, py, decode(h)) for h in p[1:])]
+            self.assertLessEqual(len(hits), 1, (px, py, hits))
+            return hits[0] if hits else 0
+
+        w, h = 40, 30
+        vals = [0.0] * (w * h)
+        for y in range(h):
+            for x in range(w):
+                vals[y * w + x] = max(0.0, 91.3 - 6.17 * math.hypot(x - 15.2, y - 14.9))  # Kegel ~91 mm/h, aussen trocken
+        for y in range(13, 18):
+            for x in range(13, 18):
+                vals[y * w + x] = 0.0  # trockenes Loch in der Mitte
+        vals[3 * w + 37] = 5.0  # einzelner Pixel, Klasse 4 bis 6 mm/h
+        vals[29 * w + 39] = 1.5  # Pixel in der Ecke des Gitters
+        shapes = update.radar_shapes(vals, w, h)
+        self.assertTrue(update.valid_shapes(shapes))
+        self.assertEqual([c[0] for c in shapes], list(range(1, 10)))
+        want = lambda v: sum(1 for t in update.RADAR_THRESH if v >= t)
+        for y in range(h):
+            for x in range(w):
+                # Jeder Punkt liegt in höchstens einer Fläche (cls_at), und deren Klasse kommt in seiner 3x3-Umgebung
+                # vor: Abweichungen gibt es nur direkt an einer Kontur (Rundung auf 0.1 km, Vereinfachung).
+                near = [want(vals[yy * w + xx]) for yy in range(max(0, y - 1), min(h, y + 2)) for xx in range(max(0, x - 1), min(w, x + 2))]
+                self.assertTrue(min(near) <= cls_at(shapes, x + .5, y + .5) <= max(near), (x, y))
+        self.assertEqual(cls_at(shapes, 15.5, 15.5), 0)  # Loch bleibt trocken
+        self.assertEqual(cls_at(shapes, 11.5, 15.5), 9)  # Ring über 60 mm/h um das Loch
+        self.assertEqual(cls_at(shapes, 15.5, 6.5), 7)  # 20 bis 40 mm/h
+        self.assertEqual(cls_at(shapes, 37.5, 3.5), 4)  # einzelner Pixel
+        self.assertEqual(cls_at(shapes, 39.5, 29.5), 2)  # Pixel in der Gitterecke
+        self.assertEqual(cls_at(shapes, 30.5, 25.5), 0)
+        # Aussenringe positiv, Löcher negativ orientiert
+        for c in shapes:
+            for p in c[1:]:
+                self.assertGreater(update._ring_area(decode(p[0])), 0)
+                for hr in p[1:]:
+                    self.assertLess(update._ring_area(decode(hr)), 0)
+        # Kleine Spitzen knapp über einer Schwelle und Werte genau auf der Schwelle bleiben sichtbar
+        def one(cells, n=20):
+            g = [0.0] * (n * n)
+            for (x, y), v in cells.items():
+                g[y * n + x] = v
+            return [c[0] for c in update.radar_shapes(g, n, n)]
+        self.assertEqual(one({(10, 10): 61.0}), list(range(1, 10)))
+        self.assertEqual(one({**{(x, y): 30.0 for x in range(8, 13) for y in range(8, 13)}, (10, 10): 60.5}), list(range(1, 10)))
+        self.assertEqual(one({(5, 5): 0.2}), [1])
+        self.assertEqual(one({(5, 5): 1.0}), [1, 2])
+        self.assertTrue(update.valid_shapes(update.radar_shapes([0.0] * 6 + [60.01] + [0.0] * 18, 5, 5)))
+        self.assertEqual(update.radar_shapes([0.0] * 6, 3, 2), [])
+        self.assertEqual(update.radar_shapes([float("nan")] * 6, 3, 2), [])
+        # -inf und nan gelten als trocken, der nasse Nachbar bleibt erhalten
+        odd = [0.0] * 25
+        odd[11], odd[12], odd[13] = float("-inf"), 5.0, float("nan")
+        self.assertEqual([c[0] for c in update.radar_shapes(odd, 5, 5)], [1, 2, 3, 4])
+
+    def test_radar_frame_budget(self):
+        """Verrauschter, flächiger Niederschlag wird gröber vereinfacht, bis der Frame unter RADAR_MAX_BYTES liegt."""
+        import json
+        import math
+        import random
+        rnd = random.Random(3)
+        w, h = 360, 230
+        vals = []
+        for y in range(h):
+            for x in range(w):
+                v = sum(a * math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * s * s)) for cx, cy, s, a in ((100, 80, 60, 15), (250, 150, 50, 30)))
+                vals.append(v * (1 + 0.3 * rnd.uniform(-1, 1)))
+        fine = update.radar_shapes(vals, w, h)
+        capped = update.radar_frame_shapes(vals, w, h)
+        size = lambda v: len(json.dumps(v, separators=(",", ":")))
+        self.assertGreater(size(fine), update.RADAR_MAX_BYTES)
+        self.assertLessEqual(size(capped), update.RADAR_MAX_BYTES)
+        self.assertTrue(update.valid_shapes(capped))
+        self.assertEqual([c[0] for c in capped][:4], [1, 2, 3, 4])
+        smooth = [max(0.0, 30.0 - math.hypot(x - 20, y - 15)) for y in range(30) for x in range(40)]
+        self.assertEqual(update.radar_frame_shapes(smooth, 40, 30), update.radar_shapes(smooth, 40, 30))
+        # Harte Grenze: reicht Vereinfachen nicht, wird auf gröberem Raster nachgezeichnet; starke Kerne bleiben dabei
+        cells = [0.0] * (w * h)
+        for cx, cy in ((40, 40), (200, 120), (330, 200)):
+            for y in range(cy - 2, cy + 3):
+                for x in range(cx - 2, cx + 3):
+                    cells[y * w + x] = 75.0  # 5 x 5 km Gewitterkern über 60 mm/h
+        noisy = [max(a, b) for a, b in zip(vals, cells)]
+        with patch.object(update, "RADAR_MAX_BYTES", 2000):
+            tight = update.radar_frame_shapes(noisy, w, h)
+        self.assertLessEqual(size(tight), 2000)
+        self.assertTrue(update.valid_shapes(tight))
+        self.assertEqual(tight[-1][0], 9)  # Kerne über 60 mm/h sind noch da
+        self.assertEqual(len(tight[-1]) - 1, 3)
+        # Gröberes Raster: Maximum je Block, nan/inf trocken, angebrochene Randblöcke
+        g, gw, gh = update._radar_coarse([1.0, 5.0, 3.0, 2.0, float("inf"), float("nan")], 3, 2, 2)
+        self.assertEqual((g, gw, gh), ([5.0, 3.0], 2, 1))
+        self.assertEqual(update._radar_crossings([0.0, 5.0, 0.0, 0.0], 2, 2), 4 + 4)
 
     def test_ms_rows_filters_point_type_id(self):
         rows = [
@@ -395,6 +503,15 @@ class TestUpdate(unittest.TestCase):
         self.assertFalse(got["ok"])
         self.assertEqual(len(got["areas"]["ad"]["sections"]["Pisten"]), 60)
         self.assertEqual(got["areas"]["ad"]["chk"], ts)
+
+    def test_radar_fallback_keeps_only_current_format_frames(self):
+        ring = [10, 10, 5, 0, 0, 5]
+        old = {"t": 1, "fc": False, "img": "data:image/png;base64,AAAA", "at": {}}
+        new = {"t": 2, "fc": False, "v": [[1, [ring]]], "at": {}}
+        got = update.radar_fallback({"src": "MeteoSwiss", "fc_run": "x", "frames": [old, new, "x", {"v": []}]})
+        self.assertEqual(got, {"src": "MeteoSwiss", "fc_run": "x", "frames": [new], "ok": False})
+        self.assertIsNone(update.radar_fallback({"src": "MeteoSwiss", "frames": [old]}))
+        self.assertIsNone(update.radar_fallback({}))
 
     def test_parse_smn_temp_takes_last_valid_value(self):
         text = (
@@ -700,11 +817,11 @@ class TestUpdate(unittest.TestCase):
         self.assertFalse(update._valid_geo_href("https://evil.example/x.h5"))
         self.assertFalse(update._valid_geo_href("https://geo.admin.ch.evil.example/x.h5"))
         self.assertFalse(update._valid_geo_href("https://user:pass@data.geo.admin.ch/x.h5"))
-        # 3. 4-Bit-indiziertes PNG (Bit-Tiefe 4, Farbtyp 3)
-        png = update._encode_png_indexed(4, 2, bytes([0, 1, 2, 12, 9, 0, 5, 8]))
-        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
-        w, h, bd, ct = struct.unpack(">IIBB", png[16:26])
-        self.assertEqual((w, h, bd, ct), (4, 2, 4, 3))
+        # 3. Flächenformat: nur Klassen 1-9 und Ringe aus ganzen Zahlen werden akzeptiert
+        ring = [10, 10, 5, 0, 0, 5]
+        self.assertTrue(update.valid_shapes([[1, [ring]], [9, [ring, ring]]]))
+        for bad in ([[0, [ring]]], [[10, [ring]]], [[1, [[10, 10, 5]]]], [[1, [[10, 10, 5, 0, 0, "<b>"]]]], [[1, []]], [[True, [ring]]], "x", [[1.0, [ring]]]):
+            self.assertFalse(update.valid_shapes(bad), bad)
         # 4. parse_radar lehnt ungültige STAC-hrefs ab und verwirft manipulierte prev_frames
         now = dt.datetime(2026, 12, 15, 13, 50, tzinfo=dt.timezone.utc)
         bad_stac = {"assets": {"rzc263491340vl.001.h5": {"href": "https://evil.example/x.h5"}}}
@@ -714,10 +831,10 @@ class TestUpdate(unittest.TestCase):
         good_h5 = b"\x89HDF\r\n\x1a\n" + zlib.compress(struct.pack(f">{710 * 640}d", *([0.0] * (710 * 640))))
         good_stac = {"assets": {"rzc263491340vl.001.h5": {"href": "https://data.geo.admin.ch/x.h5"}}}
         ts = update._rzc_ts("rzc263491340vl.001.h5")
-        bad_prev = [{"t": ts, "fc": False, "img": "data:image/svg+xml;base64,PHN2Zz4=", "at": {}}]
+        bad_prev = [{"t": ts, "fc": False, "v": [[1, [["<script>", 0, 1, 0, 0, 1]]]], "at": {}}]
         with patch.object(update, "get", side_effect=lambda u, **kw: Mock(json=lambda: good_stac, content=good_h5)):
             got = update.parse_radar(now, prev_frames=bad_prev)
-        self.assertEqual(got["frames"][0]["img"], "")  # manipulierter Frame nicht übernommen
+        self.assertEqual(got["frames"][0]["v"], [])  # manipulierter Frame nicht übernommen
         # 6. get() lehnt http://, HTTPS->HTTP-Redirects und zu grosse Antworten ab
         with self.assertRaises(ValueError):
             update.get("http://example.test/x")

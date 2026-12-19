@@ -71,7 +71,7 @@ CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app readable in 
 
 - **Unified SVG icon set:** All weather icons (sun, moon, partly cloudy day/night, overcast, fog, rain, snow, sleet, thunderstorm) and UI icons (chevron, close) are crisp `24×24` inline SVGs with `stroke="currentColor"`, `stroke-width="1.75"`, `fill="none"`.
 - **Apple Weather–inspired density:**
-  - **Weather:** Compact elevation rows (mountain → valley) with SVG icon, crisp tabular temperature, and wind/gusts; hourly strip for 24 hours, 7-day list and the radar player.
+  - **Weather:** Compact elevation rows (mountain → valley) with SVG icon, crisp tabular temperature, and wind/gusts; hourly strip for 24 hours, 7-day list and the radar player. The radar map follows the MeteoSwiss precipitation map: light Switzerland with white border on dark surroundings, swisstopo relief, rain in the nine MeteoSwiss classes (`#9E849A` 0.2–1, `#2A00FA` 1–2, `#2A933B` 2–4, `#49FF36` 4–6, `#FCFF2D` 6–10, `#FACA1E` 10–20, `#F87C00` 20–40, `#F70C00` 40–60, `#AC00DB` > 60 mm/h) and a small stepped scale under the slider. These radar colours are data colours and do not follow the piste rule (red = intermediate).
   - **Snow:** Proportional monochrome depth bar per SLF station (scaled to the region's deepest snowpack) paired with total `cm` and accent `+X cm` fresh snow.
   - **Lifts & Pistes:** Status conveyed by a coloured badge with a symbol (green `✓` open, amber `◐` prep, grey `✕` closed; never red), closing time (`bis HH:MM` / `noch X min`) on open lifts, and a 2×2 summary (lifts, piste km, snow, avalanche level).
 
