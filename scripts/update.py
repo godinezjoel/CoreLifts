@@ -87,6 +87,8 @@ RADAR_CCS4 = (710, 640, 2255000, 1480000)  # (W, H, E0, N1) in LV95 (1 km/px)
 RADAR_CROP = (225, 180, 360, 230)  # (c0, r0, w, h) -> E 2480..2840 km, N 1070..1300 km
 # Klassengrenzen der MeteoSwiss-Niederschlagskarte (mm/h): Klasse k = THRESH[k-1] .. THRESH[k]
 RADAR_THRESH = (0.2, 1.0, 2.0, 4.0, 6.0, 10.0, 20.0, 40.0, 60.0)
+# Werte genau auf (oder durch Rundung knapp unter) einer Schwelle gehören zur Klasse (MeteoSwiss: «0.2 bis 1»)
+RADAR_EPS = 1e-6
 RADAR_SIMPLIFY = 0.15  # km Toleranz beim Vereinfachen der Konturen (Gitter: 1 km)
 # Obergrenze je Frame (JSON-Bytes), damit data.json auf dem Handy klein bleibt. Reicht stärkeres Vereinfachen nicht,
 # wird auf einem gröberen Raster nachgezeichnet (km je Zelle, Maximum der Zellen: starke Gewitterkerne bleiben).
@@ -1255,6 +1257,9 @@ def _radar_contours(vals, w, h):
     Löcher werden auf den exakten Ringen zugeordnet, weil die Konturen mehrerer Klassen an steilen Kanten nur Meter
     auseinanderliegen.
     """
+    # Minimal tiefere Schwelle (RADAR_EPS), damit Werte auf der Schwelle einen kleinen, aber echten Ring bekommen.
+    # Auch die Zellauswahl braucht sie, sonst fehlen Zellen knapp darunter (z. B. 0.19999999) und Ringe bleiben offen.
+    eps = RADAR_EPS
     pw, ph = w + 2, h + 2
     pad = [0.0] * (pw * ph)
     for y in range(h):
@@ -1267,16 +1272,14 @@ def _radar_contours(vals, w, h):
         for i in range(pw - 1):
             a, b, c, d = pad[o + i], pad[o + i + 1], pad[o + pw + i + 1], pad[o + pw + i]
             mx = max(a, b, c, d)
-            if mx >= RADAR_THRESH[0]:
+            if mx >= RADAR_THRESH[0] - eps:
                 cells.append((i, j, min(a, b, c, d), mx))
     if not cells:
         return None
     levels = []
     for t in RADAR_THRESH:
         lv = []
-        # Werte genau auf der Schwelle gehören zur Klasse (MeteoSwiss: «0.2 bis 1»): minimal tiefere Schwelle,
-        # damit sie einen kleinen, aber echten Ring bekommen
-        for r in _contour_rings(pad, pw, ph, cells, t - 1e-6):
+        for r in _contour_rings(pad, pw, ph, cells, t - eps):
             a = _ring_area(r) if len(r) >= 3 else 0.0
             if a:
                 lv.append((r, a))
@@ -1513,7 +1516,7 @@ def build_forecast_radar_frame(ts, wet_pts, temps):
                             best = val
                             sn = bool(grid_s[row_off + nx])
         at[k] = round(best, 1)
-        if best >= RADAR_THRESH[0] and sn:
+        if best >= RADAR_THRESH[0] - RADAR_EPS and sn:
             at_s[k] = 1
     out = {"t": int(ts), "fc": True, "v": radar_frame_shapes(grid_v, cw, ch), "at": at}
     if at_s:

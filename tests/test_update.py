@@ -278,6 +278,11 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(fc["at"]["gw"], 2.2)
         self.assertEqual(fc["sn"].get("gw"), 1)
         self.assertNotIn("ad", fc["sn"])
+        # Schnee knapp unter 0.2 mm/h (Rundungsrest): bekommt eine Fläche, also auch das Schnee-Kennzeichen
+        fc = update.build_forecast_radar_frame(1797345900, [(k1, int(round((eg_e - 2480000) / 1000)), int(round((1300000 - eg_n) / 1000)), 0.2 - 5e-7)], {k1: -2.5})
+        self.assertEqual([c[0] for c in fc["v"]], [1])
+        self.assertEqual(fc["at"]["gw"], 0.2)
+        self.assertEqual(fc["sn"], {"gw": 1})
         # Empty STAC raises
         with patch.object(update, "get", return_value=Mock(json=lambda: {"assets": {}})):
             with self.assertRaises(ValueError):
@@ -342,6 +347,9 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(one({**{(x, y): 30.0 for x in range(8, 13) for y in range(8, 13)}, (10, 10): 60.5}), list(range(1, 10)))
         self.assertEqual(one({(5, 5): 0.2}), [1])
         self.assertEqual(one({(5, 5): 1.0}), [1, 2])
+        # Rundungsrest knapp unter der Schwelle neben einem Wert darauf (Prognose: v * Gewicht): Ring bleibt geschlossen
+        self.assertEqual(one({(5, 5): 0.2, (6, 5): 0.2 - 5e-7}), [1])
+        self.assertEqual(one({(5, 5): 1.0, (6, 5): 1.0 - 5e-7, (5, 6): 0.2 - 5e-7}), [1, 2])
         self.assertTrue(update.valid_shapes(update.radar_shapes([0.0] * 6 + [60.01] + [0.0] * 18, 5, 5)))
         self.assertEqual(update.radar_shapes([0.0] * 6, 3, 2), [])
         self.assertEqual(update.radar_shapes([float("nan")] * 6, 3, 2), [])
