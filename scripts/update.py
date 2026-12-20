@@ -649,13 +649,15 @@ def slf_auto_due(prev, now):
     """Automatische Stationen messen alle 30 min."""
     times = [s.get("time") for s in (prev.get("snow") or []) + (prev.get("wind") or [])]
     times = [t for t in times if _ts(t)]
+    if not any(not p.get("m") for p in prev.get("map") or []):
+        return True
     return not times or not fresh(max(times, key=_ts), now, minutes=35)
 
 
 def slf_manual_due(prev, now):
     """Messfelder melden einmal am Morgen: ab 7 Uhr bis alle den heutigen Wert haben, längstens bis Mittag."""
     man = prev.get("manual") or []
-    if not man:
+    if not man or not any(p.get("m") for p in prev.get("map") or []):
         return True
     loc = now.astimezone(ZURICH)
     return 7 <= loc.hour < 12 and any(
@@ -682,49 +684,91 @@ def _merge_hn3(new, old, now):
     return new
 
 
+def _in_ch(s):
+    """Station mit gültiger Lage im Kartenausschnitt der Schweiz (samt Liechtenstein)."""
+    lon, lat = _finite(s.get("lon")), _finite(s.get("lat"))
+    return lon is not None and lat is not None and 5.9 <= lon <= 10.6 and 45.8 <= lat <= 47.9
+
+
+def _map_point(s, hs, hn, time, manual=False):
+    """Kompakter Kartenpunkt der Schneehöhenkarte (ganze Schweiz)."""
+    p = {
+        "c": s["code"],
+        "n": str(s.get("label") or s["code"]),
+        "x": round(float(s["lon"]), 4),
+        "y": round(float(s["lat"]), 4),
+        "e": round(_finite(s.get("elevation")) or 0),
+        "hs": round(hs),
+        "hn": None if hn is None else round(hn),
+        "t": time,
+    }
+    if manual:
+        p["m"] = 1
+    return p
+
+
+def _merge_map(new, old, manual, now):
+    """Erneuert die Kartenpunkte einer Stationsart; Stationen ohne neuen Wert bleiben bis 3 Tage stehen."""
+    have = {p["c"] for p in new or []}
+    keep = [p for p in old or [] if bool(p.get("m")) != manual]
+    mine = [p for p in old or [] if bool(p.get("m")) == manual and p.get("c") not in have]
+    pts = [p for p in list(new or []) + mine if fresh(p.get("t"), now, days=3)]
+    return sorted(keep + pts, key=lambda p: p["c"])
+
+
 def parse_slf(prev=None, now=None):
     """Holt nur die fälligen Stationsarten, der Rest kommt aus der bisherigen data.json."""
     prev = prev or {}
     now = now or dt.datetime.now(dt.timezone.utc)
-    out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual")}
+    out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual", "map")}
     if slf_auto_due(prev, now):
-        snow, wind = parse_slf_auto()
+        snow, wind, pts = parse_slf_auto()
         _merge_hn3(snow, out["snow"], now)
         out["snow"], out["wind"] = _keep_missing(snow, out["snow"], now), _keep_missing(wind, out["wind"], now)
+        out["map"] = _merge_map(pts, out["map"], False, now)
     else:
         log("SLF auto reuse")
     if slf_manual_due(prev, now):
-        man = parse_slf_manual()
+        man, pts = parse_slf_manual()
         _merge_hn3(man, out["manual"], now)
         out["manual"] = _keep_missing(man, out["manual"], now)
+        out["map"] = _merge_map(pts, out["map"], True, now)
     else:
         log("SLF manual reuse")
     return out
 
 
 def parse_slf_auto():
-    st = get(f"{SLF}/imis/stations").json()
-    st = [
-        s for s in st
-        if _SLF_CODE_RE.match(str(s.get("code") or ""))
-        and s.get("code") not in SLF_SKIP
-        and in_bboxes(s["lon"], s["lat"])
+    """Alle IMIS-Stationen mit einer einzigen Abfrage (letzte 24 h); Details nur für die eigenen Gebiete."""
+    st_all = [
+        s for s in get(f"{SLF}/imis/stations").json()
+        if _SLF_CODE_RE.match(str(s.get("code") or "")) and s.get("code") not in SLF_SKIP and _in_ch(s)
     ]
     daily = {}
     try:
-        for d in get(f"{SLF}/imis/daily-snow").json():
+        for d in get(f"{SLF}/imis/daily-snow", params={"period_in_days": 3}).json():
             daily.setdefault(d["station_code"], []).append(d)
     except Exception as e:
         log("daily-snow fail", e)
+    by_code = {}
+    for m in get(f"{SLF}/imis/measurements").json():
+        if isinstance(m, dict) and m.get("station_code") and m.get("measure_date"):
+            by_code.setdefault(m["station_code"], []).append(m)
 
-    with cf.ThreadPoolExecutor(8) as ex:
-        imis_res = list(ex.map(lambda s: _fetch_station(f"imis/station/{s['code']}/measurements"), st))
-
-    snow, wind = [], []
-    for s, ms in zip(st, imis_res):
+    snow, wind, pts = [], [], []
+    for s in st_all:
+        ms = by_code.get(s["code"])
         if not ms:
             continue
         ms = sorted(ms, key=lambda m: m["measure_date"])
+        is_snow = s["type"].startswith("SNOW")
+        dd = sorted(daily.get(s["code"], []), key=lambda d: d["measure_date"])
+        if is_snow:
+            last_hs = next((m for m in reversed(ms) if _finite(m.get("HS")) is not None), None)
+            if last_hs:
+                pts.append(_map_point(s, _finite(last_hs["HS"]), _finite(dd[-1].get("HN_1D")) if dd else None, last_hs["measure_date"]))
+        if not in_bboxes(s["lon"], s["lat"]):
+            continue
         last = ms[-1]
         base = {
             "code": s["code"],
@@ -734,10 +778,9 @@ def parse_slf_auto():
             "time": last["measure_date"],
             "ta": _finite(last.get("TA_30MIN_MEAN")),
         }
-        if s["type"].startswith("SNOW"):
+        if is_snow:
             hs = [_finite(m.get("HS")) for m in ms]
             vals = [h for h in hs if h is not None]
-            dd = sorted(daily.get(s["code"], []), key=lambda d: d["measure_date"])
             hn_d = {
                 str(d["measure_date"])[:10]: round(fv, 1)
                 for d in dd
@@ -761,16 +804,29 @@ def parse_slf_auto():
 
     log("SLF snow", [(s["code"], s["hs"], s["hn"]) for s in snow])
     log("SLF wind", [(s["code"], s["vw"]) for s in wind])
-    if not snow and not wind:
+    log("SLF map", len(pts))
+    if not pts or (not snow and not wind):
         raise ValueError("keine SLF-Stationsdaten")
-    return snow, wind
+    return snow, wind, pts
 
 
 def parse_slf_manual():
-    manual = []
+    """Messfelder: letzter Wert aller Stationen in einer Abfrage (Karte), Verlauf nur für die eigenen Gebiete."""
+    manual, pts = [], []
     try:
-        sp = get(f"{SLF}/study-plot/stations").json()
-        sp = [s for s in sp if _SLF_CODE_RE.match(str(s.get("code") or "")) and in_bboxes(s["lon"], s["lat"])]
+        sp_all = [s for s in get(f"{SLF}/study-plot/stations").json() if _SLF_CODE_RE.match(str(s.get("code") or "")) and _in_ch(s)]
+        try:
+            last = {m["station_code"]: m for m in sorted(
+                (m for m in get(f"{SLF}/study-plot/measurements").json() if isinstance(m, dict) and m.get("station_code") and m.get("measure_date")),
+                key=lambda m: m["measure_date"],
+            )}
+            for s in sp_all:
+                m = last.get(s["code"])
+                if m and _finite(m.get("HS")) is not None:
+                    pts.append(_map_point(s, _finite(m["HS"]), _finite(m.get("HN_1D")), m["measure_date"], manual=True))
+        except Exception as e:
+            log("study-plot map fail", e)
+        sp = [s for s in sp_all if in_bboxes(s["lon"], s["lat"])]
         with cf.ThreadPoolExecutor(4) as ex:
             sp_res = list(ex.map(lambda s: _fetch_station(f"study-plot/station/{s['code']}/measurements"), sp))
         for s, ms in zip(sp, sp_res):
@@ -794,8 +850,8 @@ def parse_slf_manual():
                 })
     except Exception as e:
         log("study-plot fail", e)
-    log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual])
-    return manual
+    log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual], "map", len(pts))
+    return manual, pts
 
 
 # ---------------- ÖV-Störungswarnung Münsingen <-> Skigebiet (transport.opendata.ch) ----------------

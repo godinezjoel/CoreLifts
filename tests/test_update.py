@@ -226,18 +226,75 @@ class TestUpdate(unittest.TestCase):
         self.assertEqual(calls["n"], len(update.MS_HOURLY) + 1)
 
     def test_parse_slf_all_stations_fail_raises(self):
-        stations = [{"code": "SCH2", "label": "Schilthorn", "elevation": 2360, "lon": 7.87, "lat": 46.56, "type": "SNOW"}]
+        stations = [{"code": "SCH2", "label": "Schilthorn", "elevation": 2360, "lon": 7.87, "lat": 46.56, "type": "SNOW_FLAT"}]
 
         def fake_get(url, **kw):
             if url.endswith("/imis/stations"):
                 return Mock(json=lambda: stations)
-            if url.endswith("/imis/daily-snow") or url.endswith("/study-plot/stations"):
+            if url.endswith("/imis/daily-snow") or url.endswith("/imis/measurements") or url.endswith("/study-plot/stations"):
                 return Mock(json=lambda: [])
             raise RuntimeError("station timeout")
 
         with patch.object(update, "get", side_effect=fake_get):
             with self.assertRaises(ValueError):
                 update.parse_slf()
+
+    def test_parse_slf_bulk_map(self):
+        """Eine Abfrage für alle IMIS-Stationen: Karte für die ganze Schweiz, Details nur in den Gebieten."""
+        st = [
+            {"code": "SCH2", "label": "Schilthorn", "elevation": 2360.4, "lon": 7.87, "lat": 46.56, "type": "SNOW_FLAT"},
+            {"code": "DAV2", "label": "Bärentälli", "elevation": 2558, "lon": 9.8194, "lat": 46.6989, "type": "SNOW_FLAT"},
+            {"code": "SCH1", "label": "Schilthorn", "elevation": 2970, "lon": 7.86, "lat": 46.55, "type": "WIND"},
+            {"code": "FAR1", "label": "Ausland", "elevation": 1000, "lon": 12.0, "lat": 47.0, "type": "SNOW_FLAT"},
+            {"code": "BAD!", "label": "x", "elevation": 1, "lon": 8.0, "lat": 46.6, "type": "SNOW_FLAT"},
+        ]
+        ms = [
+            {"station_code": "SCH2", "measure_date": "2026-12-20T20:00:00Z", "HS": 101.6, "TA_30MIN_MEAN": -5.0},
+            {"station_code": "SCH2", "measure_date": "2026-12-20T20:30:00Z", "HS": None, "TA_30MIN_MEAN": -5.2},
+            {"station_code": "SCH2", "measure_date": "2026-12-20T19:30:00Z", "HS": 99.0},
+            {"station_code": "DAV2", "measure_date": "2026-12-20T20:30:00Z", "HS": 85.2},
+            {"station_code": "SCH1", "measure_date": "2026-12-20T20:30:00Z", "VW_30MIN_MEAN": 5.0},
+            {"station_code": "FAR1", "measure_date": "2026-12-20T20:30:00Z", "HS": 50.0},
+        ]
+        daily = [{"station_code": "SCH2", "measure_date": f"2026-12-{d}T00:00:00", "HS": 90.0, "HN_1D": v} for d, v in ((18, 2.0), (19, 3.0), (20, 4.6))]
+        bodies = {"imis/stations": st, "imis/measurements": ms, "imis/daily-snow": daily}
+        seen = []
+
+        def fake_get(url, **kw):
+            path = url.split("/public/api/", 1)[1]
+            seen.append((path, kw.get("params")))
+            return Mock(json=lambda: bodies[path])
+
+        with patch.object(update, "get", side_effect=fake_get):
+            snow, wind, pts = update.parse_slf_auto()
+        self.assertEqual(len(seen), 3)  # keine Einzelabfragen je Station mehr
+        self.assertIn(("imis/daily-snow", {"period_in_days": 3}), seen)
+        self.assertEqual(pts, [
+            {"c": "SCH2", "n": "Schilthorn", "x": 7.87, "y": 46.56, "e": 2360, "hs": 102, "hn": 5, "t": "2026-12-20T20:00:00Z"},
+            {"c": "DAV2", "n": "Bärentälli", "x": 9.8194, "y": 46.6989, "e": 2558, "hs": 85, "hn": None, "t": "2026-12-20T20:30:00Z"},
+        ])
+        self.assertEqual([s["code"] for s in snow], ["SCH2"])  # Graubünden nur auf der Karte
+        self.assertEqual(snow[0]["series"], [99.0, 101.6, None])
+        self.assertEqual(snow[0]["hn_d"], {"2026-12-18": 2.0, "2026-12-19": 3.0, "2026-12-20": 4.6})
+        self.assertEqual([w["code"] for w in wind], ["SCH1"])
+
+    def test_parse_slf_manual_map(self):
+        sp = [
+            {"code": "1MR0", "label": "Mürren", "elevation": 1650, "lon": 7.89, "lat": 46.56},
+            {"code": "5DF0", "label": "Davos", "elevation": 1560, "lon": 9.85, "lat": 46.81},
+        ]
+        bulk = [
+            {"station_code": "5DF0", "measure_date": "2026-12-19T06:00:00Z", "HS": 40.0, "HN_1D": 0.0},
+            {"station_code": "5DF0", "measure_date": "2026-12-20T06:00:00Z", "HS": 46.0, "HN_1D": 6.0},
+            {"station_code": "1MR0", "measure_date": "2026-12-20T06:30:00Z", "HS": None, "HN_1D": None},
+        ]
+        local = [{"station_code": "1MR0", "measure_date": "2026-12-20T06:30:00Z", "HS": 42.0, "HN_1D": 2.0}]
+        bodies = {"study-plot/stations": sp, "study-plot/measurements": bulk, "study-plot/station/1MR0/measurements": local}
+
+        with patch.object(update, "get", side_effect=lambda url, **kw: Mock(json=lambda: bodies[url.split("/public/api/", 1)[1]])):
+            manual, pts = update.parse_slf_manual()
+        self.assertEqual([m["code"] for m in manual], ["1MR0"])
+        self.assertEqual(pts, [{"c": "5DF0", "n": "Davos", "x": 9.85, "y": 46.81, "e": 1560, "hs": 46, "hn": 6, "t": "2026-12-20T06:00:00Z", "m": 1}])
 
     def test_parse_radar(self):
         import struct, zlib
@@ -434,16 +491,19 @@ class TestUpdate(unittest.TestCase):
             return dt.datetime(2026, 12, d, h, m, tzinfo=dt.timezone.utc)
 
         # Automatische Stationen: alle 30 min
-        auto = {"snow": [{"code": "A", "time": "2026-12-16T09:00:00Z"}]}
+        pts = [{"c": "A", "t": "2026-12-16T09:00:00Z"}, {"c": "M", "t": "2026-12-16T06:00:00Z", "m": 1}]
+        auto = {"snow": [{"code": "A", "time": "2026-12-16T09:00:00Z"}], "map": pts}
         self.assertFalse(update.slf_auto_due(auto, at(9, 30)))
         self.assertTrue(update.slf_auto_due(auto, at(9, 36)))
         self.assertTrue(update.slf_auto_due({}, at(9)))
+        self.assertTrue(update.slf_auto_due({**auto, "map": pts[1:]}, at(9, 30)))  # Karte fehlt: sofort holen
         # Messfelder: morgens, bis der heutige Wert da ist, längstens bis Mittag
-        old, new = ({"manual": [{"code": "M", "time": f"2026-12-{d}T06:00:00Z"}]} for d in (15, 16))
+        old, new = ({"manual": [{"code": "M", "time": f"2026-12-{d}T06:00:00Z"}], "map": pts} for d in (15, 16))
         self.assertFalse(update.slf_manual_due(old, at(5, 30)))
         self.assertTrue(update.slf_manual_due(old, at(7)))
         self.assertFalse(update.slf_manual_due(new, at(7)))
         self.assertFalse(update.slf_manual_due(old, at(11, 30)))
+        self.assertTrue(update.slf_manual_due({**old, "map": pts[:1]}, at(5, 30)))
         # Bulletin: ab angekündigter Zeit, sonst alle 2 h
         av = {"levels": {"gw": 2}, "ts": "2026-12-16T06:30:00+00:00", "next": "2026-12-16T07:00:00Z"}
         self.assertFalse(update.aval_due(av, at(6, 45)))
@@ -456,13 +516,20 @@ class TestUpdate(unittest.TestCase):
         prev = {
             "snow": [{"code": "A", "elev": 2000, "time": "2026-12-16T12:00:00Z"}, {"code": "B", "elev": 2300, "time": "2026-12-16T12:00:00Z"}],
             "wind": [], "manual": [{"code": "M", "elev": 1500, "time": "2026-12-16T06:00:00Z"}],
+            "map": [{"c": "A", "t": "2026-12-16T12:00:00Z"}, {"c": "Z", "t": "2026-12-16T12:00:00Z"}, {"c": "M", "t": "2026-12-16T06:00:00Z", "m": 1}],
         }
         fresh_a = {"code": "A", "elev": 2000, "time": "2026-12-16T12:30:00Z"}
-        with patch.object(update, "parse_slf_auto", return_value=([fresh_a], [])), patch.object(update, "parse_slf_manual") as man:
+        pt_a = {"c": "A", "t": "2026-12-16T12:30:00Z"}
+        with patch.object(update, "parse_slf_auto", return_value=([fresh_a], [], [pt_a])), patch.object(update, "parse_slf_manual") as man:
             got = update.parse_slf(prev, now)
         man.assert_not_called()
         self.assertEqual(got["snow"], [prev["snow"][1], fresh_a])
         self.assertEqual(got["manual"], prev["manual"])
+        # Karte: neue Werte ersetzen alte; Z ohne neuen Wert und die Messfelder bleiben
+        self.assertEqual(got["map"], [pt_a, prev["map"][2], prev["map"][1]])
+        # Ohne neue Punkte bleiben die alten bis 3 Tage stehen
+        self.assertEqual(update._merge_map([], prev["map"], True, now), sorted(prev["map"], key=lambda p: p["c"]))
+        self.assertEqual(update._merge_map([], prev["map"], True, now + dt.timedelta(days=4)), prev["map"][:2])
 
     def test_slf_drops_stations_dead_for_days(self):
         now = dt.datetime(2026, 12, 16, 13, 0, tzinfo=dt.timezone.utc)

@@ -12,7 +12,7 @@ Schnelle, serverlose Handy-Übersicht für **Grindelwald-Wengen**, **Grindelwald
   - Offizielle **MeteoSwiss-Wetterwarnungen** (via MeteoAlarm CAP, Stufe ≥ 2, ohne Tieflagen-Warnungen) und **SLF-Lawinenbulletin**.
   - Automatische Erkennung bei komplett **geschlossenem Skigebiet** (z. B. Sturmtag) sowie **Windrisiko-Einschätzung** pro Lift und für heute/morgen anhand von Böen, Exposition und Live-Wind.
   - **ÖV-Störungswarnung (06:00–10:30 Hinfahrt, 15:00–19:00 Rückfahrt):** Meldet Ausfälle oder Verspätungen (≥ 10 min) auf der ganzen Reise ab bzw. nach Münsingen, nur für das geöffnete Gebiet: Grindelwald-Wengen → Grindelwald Terminal und Lauterbrunnen, First → Grindelwald Firstbahn, Mürren-Schilthorn → Lauterbrunnen, Adelboden-Lenk → Adelboden Oey (Sillerenbahn).
-- **SLF-Schneedaten:** Automatische IMIS-Stationen und Messfelder (gleiche Werte wie WhiteRisk) mit Gesamtschneehöhe, 24 h / 72 h Neuschnee, 24 h Trend-Sparkline und Lufttemperatur.
+- **SLF-Schneedaten:** Automatische IMIS-Stationen und Messfelder (gleiche Werte wie WhiteRisk) mit Gesamtschneehöhe, 24 h / 72 h Neuschnee, 24 h Trend-Sparkline und Lufttemperatur. Auf der Radarkarte zeigt «Schneehöhe» alle SLF-Stationen der Schweiz als Punkte mit Höhe in cm; Antippen zeigt Station, Höhe ü. M., Neuschnee und Messzeit.
 - **Webcams:** Bildbetonte Karten und Vollbild-Viewer für Roundshot (360° drehbar + Tages-Archiv mit Zeitregler) und Feratel (Pinch-/Doppeltipp-Zoom).
 - **Offline-fähig & gehärtet:** Service Worker (`sw.js`) mit Cache-First für versionierte Karten und Captive-Portal-Schutz, `localStorage`-Fallback für Funklöcher am Berg sowie strikte Content-Security-Policy (SHA-256 Script-Hashes, keine Inline-Event-Handler).
 
@@ -28,7 +28,7 @@ Ein GitHub-Actions-Workflow (`.github/workflows/update.yml`) baut `site/data.jso
 | **MeteoSwiss Open Data** (`data.geo.admin.ch`) | Lokalprognosen 48 h / 7 Tage (HTTP-Range auf ~33 MB CSVs) | alle ~3 h |
 | **MeteoSwiss SwissMetNet** (`ogd-smn`) | Gemessene Temperatur Adelboden (10 min) für die "Jetzt"-Temperatur | jeden Lauf |
 | **MeteoSwiss PRECIP Radar** (`rzc` 1 km HDF5 + Prognose) | Radarframes (-2 h) & Prognose (+12 h) als Flächen je MeteoSwiss-Klasse (Konturen, 0.1 km) | neue Frames jeden Lauf |
-| **SLF Measurement API & Bulletin** (CC BY 4.0) | IMIS-Schnee-/Windstationen, Messfelder, Lawinenstufe | Auto 30 min · Messfelder morgens · Bulletin bei `nextUpdate` |
+| **SLF Measurement API & Bulletin** (CC BY 4.0) | IMIS-Schnee-/Windstationen (ganze Schweiz in einer Abfrage), Messfelder, Lawinenstufe | Auto 30 min · Messfelder morgens · Bulletin bei `nextUpdate` |
 | **MeteoAlarm CAP** (MeteoSwiss) | Offizielle Naturgefahren-/Sturmwarnungen | alle 30 min |
 | **transport.opendata.ch** (`/v1/connections`, `/v1/stationboard`) | Verbindungen Münsingen ↔ Skigebiet (Echtzeit-Verspätung je Teilstrecke) und Abfahrten der Umsteigebahnhöfe inkl. Ausfälle | 05:45–10:35 und 14:45–19:05 Schweizer Zeit |
 | **Roundshot & Feratel** | Webcam-Bilder & 360°-Tagesarchiv | im Browser erst bei Bedarf |

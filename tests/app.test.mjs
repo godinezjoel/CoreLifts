@@ -532,3 +532,25 @@ test("Radar behält beim neuen Zeichnen die gezeigte Zeit, «Jetzt» folgt dem n
   assert.deepEqual([...c.radPick(b, 0)], [2, 2]);
   assert.deepEqual([...c.radPick(fr([[1, 1], [2, 1]]), 0)], [1, 1]); // nur Prognose: letzter Frame
 });
+
+test("Schneehöhe: Klassen, Punktgrösse und Beschriftungen ohne Überlappung", () => {
+  const ctx = vm.createContext({ Math, Number, Array, String });
+  vm.runInContext(["SN_BRK", "snCls", "snR", "snowGeo", "snowLabelPick"].map(pick).join("\n").replace(/^const (\w+)=/gm, "var $1="), ctx);
+  // Werte genau auf einer Grenze gehören zur höheren Klasse
+  assert.deepEqual([0, 0.4, 1, 19, 20, 49, 50, 100, 150, 199, 200, 450].map(ctx.snCls), [0, 0, 1, 1, 2, 2, 3, 4, 5, 5, 6, 6]);
+  // Mehr Schnee = grösserer Punkt (Farbe ist nie das einzige Merkmal), gedeckelt bei 300 cm; mit dem Zoom wächst er
+  assert.ok(ctx.snR(0, 7) < ctx.snR(100, 7) && ctx.snR(100, 7) < ctx.snR(300, 7));
+  assert.equal(ctx.snR(300, 7), ctx.snR(900, 7));
+  assert.equal(ctx.snR(-5, 6), 3.5);
+  assert.ok(Math.abs(ctx.snR(300, 10) - 8 * 1.6) < 1e-9);
+  const g = ctx.snowGeo([{ c: "SCH2", x: 7.87, y: 46.56, hs: 102 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.features[0])), { type: "Feature", properties: { c: "SCH2", k: 4, hs: 102 }, geometry: { type: "Point", coordinates: [7.87, 46.56] } });
+  // Wichtigste zuerst; überlappende und von Städten verdeckte Zahlen fallen weg, Punkte selbst blockieren nicht
+  const it = (id, x, y, pri) => ({ id, x, y, r: 4, w: 20, pri });
+  const items = [it("b", 100, 100, 2), it("a", 105, 102, 1), it("c", 120, 130, 3), it("d", 500, 100, 4)];
+  const obst = [[505, 95, 560, 105]];
+  assert.deepEqual([...ctx.snowLabelPick(items, obst)], ["a", "c"]);
+  // Verschieben ändert nur die Lage, nicht die Auswahl
+  const moved = items.map(x => ({ ...x, x: x.x - 250, y: x.y + 80 })), mo = obst.map(b => [b[0] - 250, b[1] + 80, b[2] - 250, b[3] + 80]);
+  assert.deepEqual([...ctx.snowLabelPick(moved, mo)], ["a", "c"]);
+});

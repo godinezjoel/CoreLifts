@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-2LoLthlMPWC7ve+4V1oxcHckqz5SAoMeOTMHve9m6r8='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://vectortiles.geo.admin.ch https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-+5z6kkr8huY88BX8f6G+C9vRwcU/FerhC55k+ywFmII='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://vectortiles.geo.admin.ch https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -450,6 +450,11 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .rad-scale{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .rad-scale .rk{color:rgba(255,255,255,.78);font-size:10px}
 .rad-scale i{display:block;width:117px;height:6px;border-radius:3px;background:linear-gradient(90deg,#9E849A 0 11.1%,#2A00FA 0 22.2%,#2A933B 0 33.3%,#49FF36 0 44.4%,#FCFF2D 0 55.5%,#FACA1E 0 66.6%,#F87C00 0 77.7%,#F70C00 0 88.8%,#AC00DB 0)}
+.rad-scale i.sn{width:105px;background:linear-gradient(90deg,#B4BEC8 0 14.3%,#A7DCF7 0 28.6%,#62B4EE 0 42.9%,#2F80D6 0 57.1%,#2B56B0 0 71.4%,#56399C 0 85.7%,#842E8C 0)}
+/* Schneehöhe: Zahl in cm rechts neben dem Punkt, dunkel auf hellem Grund wie die Städte */
+.snl{position:absolute;top:0;transform:translateY(-50%);padding:0 3px;border-radius:4px;background:rgba(255,255,255,.86);color:#0F172A;font-size:10.5px;font-weight:700;line-height:15px;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 0 0 1px rgba(15,23,42,.25)}
+.snl.sel{background:#0b66c3;color:#fff;box-shadow:none}
+.rad-live .warn{color:#FDE68A}
 @media (min-width:900px){
  .rad-stage{margin:0;width:100%;height:380px;border-radius:10px;border:1px solid rgba(255,255,255,.18)}
  .rad-z{display:flex}
@@ -1415,7 +1420,7 @@ function renderSheet(){
    `<div><span>Neuschnee 72 h</span><b>${x.hn3!=null?`${Math.round(x.hn3)} cm`:"–"}</b></div>`+
    (ch!==undefined?`<div><span>Veränderung 24 h</span><b>${ch!=null?`${ch>0?"+":""}${esc(ch)} cm`:"–"}</b></div>`:"")+
    (x.ta!=null?`<div><span>Lufttemperatur</span><b>${deg(x.ta)}</b></div>`:"")+`</div>`+
-   `<p class="foot"><span class="${stOld(x)?"warn":""}">Messung: ${esc(timeTxt(stMs(x)))}</span> · SLF (CC BY 4.0)</p>`;
+   `<p class="foot"><span class="${stOld(x)?"warn":""}">Messung: ${esc(timeTxt(stMs(x)))}</span> · <a href="https://www.slf.ch" target="_blank" rel="noopener">SLF</a> (CC BY 4.0)</p>`;
  }else if(sheetMode==="detail"&&sel&&ITEMS[sel.i]){
   const it=ITEMS[sel.i],lo=a.lifts,end=it.to&&it.up||it.to,hStr=it.fr&&end?`${it.fr}–${end}`:end?`bis ${end}`:"";
   const rk=liftRisk(it,C,slfW,Date.now(),a);
@@ -1446,7 +1451,7 @@ function renderSheet(){
     const hr=hrTag(it.s,it.fr,it.to,it.z,it.up),body=`${mk(it.s)}<span class="${it.s==="c"?"c":""}">${esc(it.n)}</span>${rHtml}${hr}`;
     return `<li>${geoOf(it)?`<button type="button" data-li="${i}" aria-label="${esc(it.n)}: ${WORD[it.s]}, auf Karte zeigen">${body}</button>`:`<span class="row" aria-label="${esc(it.n)}: ${WORD[it.s]}">${body}</span>`}</li>`}).join("")}</ul></div>`).join("")+
    secs.map(([sn,list])=>`<details class="sec"><summary>${esc(sn)} <span>${list.filter(x=>x.s==="o").length}/${list.length} offen</span></summary><ul class="ls">${list.slice().sort((x,y)=>ord[st(x.s)]-ord[st(y.s)]).map(x=>`<li><span class="row">${mk(x.s)}<span class="${st(x.s)==="c"?"c":""}">${esc(x.n)}</span></span></li>`).join("")}</ul></details>`).join("")+
-   `<p class="foot">${footTxt()}. Schnee: SLF (CC BY 4.0). Karte: © OpenStreetMap-Mitwirkende (ODbL), ESA WorldCover (CC BY 4.0). <a href="${cur==="ad"?"https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten":"https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/"}" rel="noopener noreferrer">Offizieller Pistenbericht</a></p>`;
+   `<p class="foot">${footTxt()}. Schnee: <a href="https://www.slf.ch" target="_blank" rel="noopener">SLF</a> (CC BY 4.0). Karte: © OpenStreetMap-Mitwirkende (ODbL), ESA WorldCover (CC BY 4.0). <a href="${cur==="ad"?"https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten":"https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/"}" rel="noopener noreferrer">Offizieller Pistenbericht</a></p>`;
  }
 }
 const toMin=t=>{if(!t)return NaN;const [hh,mm]=String(t).split(":").map(Number);return isNaN(hh)||isNaN(mm)?NaN:hh*60+mm};
@@ -1545,7 +1550,7 @@ function switchArea(a){
  setTimeout(()=>{setArea(a);world.classList.remove("fade");labs.classList.remove("fade")},180);
 }
 function setArea(a){
- started=true;cur=a;sel=null;snSel="";sheetMode=null;shRect=null;wxSt=null;stopRadar();rad.t=0;sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
+ started=true;cur=a;sel=null;snSel="";sheetMode=null;shRect=null;wxSt=null;stopRadar();rad.t=0;rad.snSel="";sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
  camKey="";loadPano(a);buildMap();
  const f=fit();setT(f.s,f.tx,f.ty,false);settle();
  renderAll();
@@ -1959,7 +1964,27 @@ const RAD_ML="./assets/maplibre/maplibre-gl.js?v=6.23.0",RAD_WORKER="assets/mapl
 const RAD_VT="https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.";
 const RAD_COL=["#9E849A","#2A00FA","#2A933B","#49FF36","#FCFF2D","#FACA1E","#F87C00","#F70C00","#AC00DB"];
 const RAD_VIEW=[[5.956,45.818],[10.492,47.808]];
-const rad={timer:null,idx:0,nowIdx:0,t:0,playing:false,full:false,el:null,map:null,ml:null,boot:null,fit:false,geo:new WeakMap(),marks:[],mk:""};
+const rad={timer:null,idx:0,nowIdx:0,t:0,playing:false,full:false,el:null,map:null,ml:null,boot:null,fit:false,geo:new WeakMap(),marks:[],mk:"",mode:"rain",snSel:"",snMk:[],snData:null};
+// Schneehöhe (SLF-Stationen): Klassen ab 1/20/50/100/150/200 cm; die Punktgrösse wächst mit, Farbe ist nie das einzige Merkmal
+const SN_BRK=[1,20,50,100,150,200],SN_COL=["#B4BEC8","#A7DCF7","#62B4EE","#2F80D6","#2B56B0","#56399C","#842E8C"];
+const snCls=hs=>SN_BRK.filter(b=>hs>=b).length;
+const snR=(hs,z)=>(3.5+Math.min(Math.max(hs,0),300)/300*4.5)*(z<=6?1:z>=10?1.6:1+(z-6)*.15);
+const snowPts=()=>(Array.isArray(D?.slf?.map)?D.slf.map:[]).filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.hs));
+function snowGeo(pts){
+ return{type:"FeatureCollection",features:pts.map(p=>({type:"Feature",properties:{c:String(p.c),k:snCls(p.hs),hs:p.hs},geometry:{type:"Point",coordinates:[p.x,p.y]}}))};
+}
+// Beschriftungen ohne Überlappung (andere Zahlen und Städte sind Hindernisse; Zahlen dürfen kleine Punkte
+// verdecken, sonst bleiben dichte Gebiete wie das Oberland leer), wichtigste zuerst.
+// Nur vom Zoom abhängig: Verschieben ändert die relativen Lagen nicht, also springt beim Ziehen nichts.
+function snowLabelPick(items,obstacles){
+ const hit=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1],taken=[],out=[];
+ for(const it of [...items].sort((a,b)=>a.pri-b.pri)){
+  const box=[it.x+it.r+1,it.y-8,it.x+it.r+3+it.w,it.y+8];
+  if(taken.some(o=>hit(box,o))||obstacles.some(o=>hit(box,o)))continue;
+  taken.push(box);out.push(it.id);
+ }
+ return out;
+}
 function stopRadar(){if(rad.timer){clearInterval(rad.timer);rad.timer=null}rad.playing=false}
 function lv95ToWgs(e,n){
  const y=(e-2600000)/1e6,x=(n-1200000)/1e6;
@@ -1998,11 +2023,16 @@ function radMask(){
  for(let i=1;i<=20;i++)ring.push(lv95ToWgs(2480000,1300000-i*11500));
  return{type:"Polygon",coordinates:[[[0,40],[20,40],[20,53],[0,53],[0,40]],ring.reverse()]};
 }
+// Gleicher Radius wie snR(), als MapLibre-Ausdruck (zoom darf nur zuoberst in interpolate stehen)
+function snRadExpr(add){
+ const e=["+",3.5,["*",4.5,["/",["min",300,["max",0,["get","hs"]]],300]]];
+ return["interpolate",["linear"],["zoom"],6,["+",add,e],10,["+",add,["*",1.6,e]]];
+}
 function radStyle(ch){
  const vt=n=>({type:"vector",tiles:[`${RAD_VT}${n}.vt/v1.0.0/{z}/{x}/{y}.pbf`],maxzoom:14,bounds:[3.57,44.18,13.66,48.88],attribution:"© swisstopo"});
  const shade=(dark,col,k)=>({id:dark?"shade-d":"shade-l",type:"fill",source:"relief","source-layer":"hillshade",filter:[dark?"<":">",["get","luminosity"],0],paint:{"fill-color":col,"fill-opacity":["interpolate",["linear"],["zoom"],6,["min",.3,["*",k,["abs",["get","luminosity"]]]],10,["min",.18,["*",k*.55,["abs",["get","luminosity"]]]]]}});
  return{version:8,
-  sources:{base:vt("base"),relief:vt("relief"),ch:{type:"geojson",data:ch},mask:{type:"geojson",data:radMask()},rain:{type:"geojson",data:radGeo(null),tolerance:.25}},
+  sources:{base:vt("base"),relief:vt("relief"),ch:{type:"geojson",data:ch},mask:{type:"geojson",data:radMask()},rain:{type:"geojson",data:radGeo(null),tolerance:.25},snow:{type:"geojson",data:snowGeo([])}},
   layers:[
    {id:"bg",type:"background",paint:{"background-color":"#2B333D"}},
    {id:"ch",type:"fill",source:"ch",paint:{"fill-color":"#E8EBEE"}},
@@ -2012,10 +2042,12 @@ function radStyle(ch){
    shade(true,"#0B1220",.016),
    shade(false,"#FFFFFF",.05),
    {id:"mask",type:"fill",source:"mask",paint:{"fill-color":"#111924","fill-opacity":.55}},
-   {id:"border",type:"line",source:"ch",paint:{"line-color":"#FFFFFF","line-width":1.3,"line-opacity":.95}}
+   {id:"border",type:"line",source:"ch",paint:{"line-color":"#FFFFFF","line-width":1.3,"line-opacity":.95}},
+   {id:"snow-sel",type:"circle",source:"snow",layout:{visibility:"none"},filter:["==",["get","c"],""],paint:{"circle-radius":snRadExpr(4),"circle-color":"rgba(0,0,0,0)","circle-stroke-color":"#0b66c3","circle-stroke-width":2.5}},
+   {id:"snow-dot",type:"circle",source:"snow",layout:{visibility:"none","circle-sort-key":["get","hs"]},paint:{"circle-radius":snRadExpr(0),"circle-color":["match",["get","k"],...SN_COL.flatMap((c,i)=>[i,c]),"#000"],"circle-stroke-color":"#1E293B","circle-stroke-width":1}}
   ]};
 }
-const RAD_LOCALE={"Map.Title":"Niederschlagsradar","CooperativeGesturesHandler.WindowsHelpText":"Strg + Scrollen zum Zoomen","CooperativeGesturesHandler.MacHelpText":"⌘ + Scrollen zum Zoomen","CooperativeGesturesHandler.MobileHelpText":"Mit zwei Fingern verschieben und zoomen"};
+const RAD_LOCALE={"Map.Title":"Wetterkarte der Schweiz","CooperativeGesturesHandler.WindowsHelpText":"Strg + Scrollen zum Zoomen","CooperativeGesturesHandler.MacHelpText":"⌘ + Scrollen zum Zoomen","CooperativeGesturesHandler.MobileHelpText":"Mit zwei Fingern verschieben und zoomen"};
 // Lädt MapLibre erst, wenn das Radar zum ersten Mal sichtbar wird
 function radBoot(){
  if(rad.boot)return rad.boot;
@@ -2027,6 +2059,8 @@ function radBoot(){
   m.touchZoomRotate.disableRotation();m.keyboard.disableRotation();
   rad.ml=ml;rad.map=m;rad.fit=!rad.el.clientWidth||!rad.el.clientHeight; // im unsichtbaren Tab erzeugt: Ausschnitt später neu setzen
   m.on("zoom",radSync);
+  m.on("zoomend",radSnowLabels);
+  m.on("click",radSnowTap);
   m.once("load",()=>res(m));
  })).catch(()=>{rad.boot=null;rad.map=null;if(rad.el)rad.el.innerHTML='<p class="rad-off">Radarkarte nicht verfügbar</p>';return null});
  return rad.boot;
@@ -2043,7 +2077,7 @@ function radMount(view){
   radPins();
   if(rad.fit&&rad.el.clientWidth&&rad.el.clientHeight){rad.fit=false;if(view==null)view=false}
   if(view!=null)radView(view,false);
-  radSync();setRadarFrame(rad.idx);
+  radSync();setRadarFrame(rad.idx);radSnow();
  });
 }
 function radPins(){
@@ -2069,7 +2103,69 @@ function radSync(e){
  const area=m.getZoom()>=8;
  if(e&&area===stg.classList.contains("zoomed"))return;
  stg.classList.toggle("zoomed",area);
- (rad.full?$("radv"):stg)?.querySelectorAll("[data-radv]").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.radv==="area")===area)));
+}
+// Schneehöhen-Ansicht: Daten, Sichtbarkeit der Ebenen, Auswahl und Zahlen auf der Karte
+function radSnow(){
+ const m=rad.map;if(!m?.getSource("snow"))return;
+ const pts=snowPts(),sn=rad.mode==="snow";
+ if(rad.snData!==D?.slf?.map){rad.snData=D?.slf?.map;m.getSource("snow").setData(snowGeo(pts))}
+ if(rad.snSel&&!pts.some(p=>String(p.c)===rad.snSel))rad.snSel="";
+ m.setLayoutProperty("rain","visibility",sn?"none":"visible");
+ for(const id of ["snow-dot","snow-sel"])m.setLayoutProperty(id,"visibility",sn?"visible":"none");
+ m.setFilter("snow-sel",["==",["get","c"],rad.snSel]);
+ radSnowLabels();
+}
+function radSnowLabels(){
+ rad.snMk.forEach(x=>x.remove());rad.snMk=[];
+ const m=rad.map,ml=rad.ml;if(!m||!ml||rad.mode!=="snow")return;
+ const z=m.getZoom(),c=CENTERS[cur]||CENTERS.gw,pts=snowPts();
+ const dist=p=>Math.hypot((p.x-c[0])*.69,p.y-c[1]);
+ // Vorrang: gewählte Station, dann Stationen beim Gebiet (nächste zuerst), dann die tiefsten
+ const items=pts.map(p=>{const q=m.project([p.x,p.y]),id=String(p.c),d=dist(p);return{id,p,x:q.x,y:q.y,r:snR(p.hs,z),w:String(Math.round(p.hs)).length*6.2+8,pri:id===rad.snSel?-1:d<.15?d:1e4-p.hs}});
+ const obst=RAD_CITIES.map(([nm,lon,lat])=>{const q=m.project([lon,lat]);return[q.x-4,q.y-7,q.x+8+nm.length*6,q.y+7]});
+ const byId=new Map(items.map(it=>[it.id,it]));
+ for(const id of snowLabelPick(items,obst)){
+  const it=byId.get(id),el=document.createElement("div");
+  el.className="rad-lb";el.style.zIndex=2;el.setAttribute("aria-hidden","true");
+  el.innerHTML=`<span class="snl${id===rad.snSel?" sel":""}" style="left:${(it.r+2).toFixed(1)}px">${esc(Math.round(it.p.hs))}</span>`;
+  rad.snMk.push(new ml.Marker({element:el}).setLngLat([it.p.x,it.p.y]).addTo(m));
+ }
+}
+// Antippen wählt den nächsten Punkt in 22 px Umkreis (handschuhtauglich); Details stehen unter der Karte
+function radSnowTap(e){
+ const m=rad.map;if(!m||rad.mode!=="snow")return;
+ const {x,y}=e.point,fs=m.queryRenderedFeatures([[x-22,y-22],[x+22,y+22]],{layers:["snow-dot"]});
+ let best=null,bd=1e9;
+ for(const f of fs){const q=m.project(f.geometry.coordinates),d=Math.hypot(q.x-x,q.y-y);if(d<bd){bd=d;best=f}}
+ const code=best?String(best.properties.c):"";
+ rad.snSel=code===rad.snSel?"":code;
+ radSnow();radSnowText();
+}
+// Standard: nächste automatische Station beim gewählten Gebiet; sonst der angetippte Punkt
+function snowFocus(){
+ const pts=snowPts(),c=CENTERS[cur]||CENTERS.gw;
+ const sel=rad.snSel&&pts.find(p=>String(p.c)===rad.snSel);
+ if(sel)return{p:sel,picked:true};
+ const auto=pts.filter(p=>!p.m),dist=p=>Math.hypot((p.x-c[0])*.69,p.y-c[1]);
+ const p=(auto.length?auto:pts).reduce((a,b)=>!a||dist(b)<dist(a)?b:a,null);
+ return p?{p,picked:false}:null;
+}
+function snowLineHtml(){
+ const f=snowFocus();if(!f)return`<span>Keine Schneehöhen verfügbar</span>`;
+ const {p,picked}=f,ms=Date.parse(p.t)||0,hn=p.hn>0?` · +${esc(p.hn)} cm neu`:"";
+ const where=`${esc(p.n)} · ${esc(p.e)} m`;
+ return picked
+  ?`<span>${where}: <b>${esc(Math.round(p.hs))} cm</b>${hn}</span><span class="${old(ms,p.m?30:2.5)?"warn":""}">${p.m?"Messfeld":"Messung"} ${esc(timeTxt(ms))}</span>`
+  :`<span>Nächste Station bei ${esc(AREA[cur])}: ${where}: <b>${esc(Math.round(p.hs))} cm</b>${hn}</span><span>Station wählen für Details</span>`;
+}
+function radSnowText(){for(const id of ["rad-snow","radv-snow"]){const el=$(id);if(el)el.innerHTML=snowLineHtml()}}
+// Wechsel Niederschlag ↔ Schneehöhe: Karte bleibt, Leiste und Steuerung darunter werden neu gezeichnet
+function radSetMode(mode){
+ if(mode===rad.mode)return;
+ rad.mode=mode;rad.snSel="";stopRadar();
+ const card=$("rad-card");if(card)card.outerHTML=radarHtml();
+ if(rad.full)radv.innerHTML=radFullHtml();
+ radMount();applyAtmo();
 }
 const radWord=mm=>mm<0.2?"Trocken":mm<0.5?"Sehr leicht":mm<2?"Leicht":mm<6?"Mässig":mm<20?"Stark":"Sehr stark";
 const feelsLike=(t,w)=>{
@@ -2226,39 +2322,68 @@ function radPick(frames,t){
  const k=t?frames.findIndex(x=>x.t===t):-1;
  return[nowIdx,k>=0?k:nowIdx];
 }
+const SN_LEG=`<div class="rad-leg"><span class="rad-scale"><span>Schneehöhe</span><span class="rk">0</span><i class="sn"></i><span class="rk">200+ cm</span></span><span>Messstationen SLF</span></div>`;
+// Welche Ansicht möglich ist: Niederschlag braucht Radarframes, Schneehöhe SLF-Kartenpunkte
+function radModes(){
+ const R=D?.radar,rain=!!(R?.frames?.length&&R.src==="MeteoSwiss"),snow=snowPts().length>0;
+ if(rad.mode==="snow"&&!snow&&rain)rad.mode="rain";
+ if(rad.mode==="rain"&&!rain&&snow)rad.mode="snow";
+ return{rain,snow};
+}
+function radModeBar(){
+ const {rain,snow}=radModes();if(!rain||!snow)return"";
+ const b=(m,t)=>`<button type="button" data-radm="${m}" aria-pressed="${rad.mode===m}">${t}</button>`;
+ return`<div class="rad-bar" role="group" aria-label="Kartenansicht">${b("rain","Niederschlag")}${b("snow","Schneehöhe")}</div>`;
+}
+function snowBadge(id){
+ const ms=Math.max(0,...snowPts().filter(p=>!p.m).map(p=>Date.parse(p.t)||0));
+ return ms?`<span id="${id}" class="rad-badge${old(ms,1.5)?" past":""}"><i></i>Messung · ${esc(timeTxt(ms))}</span>`:"";
+}
+const RAD_ZOOM=`<button type="button" data-radz="in" aria-label="Karte hineinzoomen">${ico('<path d="M12 5v14M5 12h14"/>',16)}</button><i></i><button type="button" data-radz="out" aria-label="Karte herauszoomen">${ico('<path d="M5 12h14"/>',16)}</button>`;
 function radarHtml(){
- const R=D?.radar,frames=R?.frames||[];if(!frames.length||R.src!=="MeteoSwiss")return"";
- const [nowIdx,idx]=radPick(frames,rad.t);
- rad.nowIdx=nowIdx;rad.idx=idx;
- const f=frames[rad.idx],hasFc=frames.some(x=>x.fc);
- return `<section class="wc rad-card">`+
-  `<div class="wch"><h2>${ico('<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5M12 7a5 5 0 1 0 5 5"/>',14)}Niederschlagsradar · 1 km</h2><div class="rad-head-r"><button type="button" class="rad-now" id="rad-now"${rad.idx===nowIdx?" hidden":""}>Jetzt</button><span id="rad-badge" class="rad-badge${f.fc?" fc":rad.idx!==nowIdx?" past":""}"><i></i>${f.fc?"Prognose":rad.idx!==nowIdx?"Archiv":old(radMs(),1.5)?"Stand":"Live"} · ${fmtRadTime(f.t)}</span></div></div>`+
-  `<div class="rad-stage" id="rad-stage" aria-label="Interaktives Niederschlagsradar der Schweiz. Zoomen mit zwei Fingern, den Tasten oder Vollbild öffnen.">`+
-   `<div class="rad-bar" role="group" aria-label="Radar-Ausschnitt"><button type="button" data-radv="ch" aria-pressed="true">Schweiz</button><button type="button" data-radv="area" aria-pressed="false">Gebiet</button></div>`+
-   `<button type="button" class="rad-fs" id="rad-fs" aria-label="Radar im Vollbild öffnen">${RAD_FS_IC}</button>`+
-   `<div class="rad-z"><button type="button" data-radz="in" aria-label="Radar hineinzoomen">${ico('<path d="M12 5v14M5 12h14"/>',16)}</button><i></i><button type="button" data-radz="out" aria-label="Radar herauszoomen">${ico('<path d="M5 12h14"/>',16)}</button></div>`+
+ const {rain,snow}=radModes();if(!rain&&!snow)return"";
+ const sn=rad.mode==="snow",frames=D?.radar?.frames||[];
+ let head,below;
+ if(sn){
+  head=`<h2>${ico(SNOW_P,14)}Schneehöhe · Messstationen</h2><div class="rad-head-r">${snowBadge("rad-sbadge")}</div>`;
+  below=`<div class="rad-live" id="rad-snow">${snowLineHtml()}</div>`+SN_LEG;
+ }else{
+  const [nowIdx,idx]=radPick(frames,rad.t);
+  rad.nowIdx=nowIdx;rad.idx=idx;
+  const f=frames[rad.idx],hasFc=frames.some(x=>x.fc);
+  head=`<h2>${ico('<circle cx="12" cy="12" r="9"/><path d="M12 12l5-5M12 7a5 5 0 1 0 5 5"/>',14)}Niederschlagsradar · 1 km</h2><div class="rad-head-r"><button type="button" class="rad-now" id="rad-now"${rad.idx===nowIdx?" hidden":""}>Jetzt</button><span id="rad-badge" class="rad-badge${f.fc?" fc":rad.idx!==nowIdx?" past":""}"><i></i>${f.fc?"Prognose":rad.idx!==nowIdx?"Archiv":old(radMs(),1.5)?"Stand":"Live"} · ${fmtRadTime(f.t)}</span></div>`;
+  below=`<div class="rad-live" id="rad-live">${radLiveText(f)}</div>`+radTimelineHtml("rad",frames,nowIdx,hasFc)+RAD_LEG;
+ }
+ return `<section class="wc rad-card" id="rad-card">`+
+  `<div class="wch">${head}</div>`+
+  `<div class="rad-stage" id="rad-stage" aria-label="${sn?"Interaktive Karte der Schneehöhen an den SLF-Messstationen der Schweiz":"Interaktives Niederschlagsradar der Schweiz"}. Zoomen mit zwei Fingern, den Tasten oder Vollbild öffnen.">`+
+   radModeBar()+
+   `<button type="button" class="rad-fs" id="rad-fs" aria-label="Karte im Vollbild öffnen">${RAD_FS_IC}</button>`+
+   `<div class="rad-z">${RAD_ZOOM}</div>`+
   `</div>`+
-  `<div class="rad-live" id="rad-live">${radLiveText(f)}</div>`+
-  radTimelineHtml("rad",frames,nowIdx,hasFc)+
-  RAD_LEG+
+  below+
   `</section>`;
 }
-function openRadarFull(){
- const R=D?.radar,frames=R?.frames||[],dlg=$("radv");if(!frames.length||!dlg)return;
- const f=frames[rad.idx],hasFc=frames.some(x=>x.fc),wasArea=(rad.map?.getZoom()||0)>=8;
- dlg.innerHTML=`<div class="radv-wrap">`+
-  `<div class="rad-stage" id="radv-stage" aria-label="Niederschlagsradar im Vollbild. Ziehen zum Verschieben, mit zwei Fingern oder Tasten zoomen."></div>`+
+function radFullHtml(){
+ const sn=rad.mode==="snow",frames=D?.radar?.frames||[],f=frames[rad.idx];
+ const dock=sn
+  ?`<div class="radv-dock-top">${snowBadge("radv-sbadge")}</div><div class="rad-live" id="radv-snow">${snowLineHtml()}</div>`+SN_LEG
+  :`<div class="radv-dock-top"><span id="radv-badge" class="rad-badge${f.fc?" fc":rad.idx!==rad.nowIdx?" past":""}"><i></i>${f.fc?"Prognose":rad.idx!==rad.nowIdx?"Archiv":old(radMs(),1.5)?"Stand":"Live"} · ${fmtRadTime(f.t)}</span><button type="button" class="rad-now" id="radv-now"${rad.idx===rad.nowIdx?" hidden":""}>Jetzt</button></div>`+
+   radTimelineHtml("radv",frames,rad.nowIdx,frames.some(x=>x.fc))+RAD_LEG;
+ return`<div class="radv-wrap">`+
+  `<div class="rad-stage" id="radv-stage" aria-label="${sn?"Schneehöhen":"Niederschlagsradar"} im Vollbild. Ziehen zum Verschieben, mit zwei Fingern oder Tasten zoomen."></div>`+
   `<div class="radv-top">`+
    `<button type="button" class="radv-btn" id="radvx" aria-label="Vollbild schliessen">${X_IC}</button>`+
-   `<div class="radv-pill"><div class="radv-meta"><b>${esc(AREA[cur])}</b><span id="radv-live">${radLiveDesc(f)}</span></div></div>`+
-   `<div class="rad-bar" role="group" aria-label="Radar-Ausschnitt"><button type="button" data-radv="ch" aria-pressed="${!wasArea}">Schweiz</button><button type="button" data-radv="area" aria-pressed="${wasArea}">Gebiet</button></div>`+
+   `<div class="radv-pill"><div class="radv-meta"><b>${esc(AREA[cur])}</b>${sn?`<span>Schneehöhe an den SLF-Stationen</span>`:`<span id="radv-live">${radLiveDesc(f)}</span>`}</div></div>`+
+   radModeBar()+
   `</div>`+
-  `<div class="rad-z radv-z"><button type="button" data-radz="in" aria-label="Radar hineinzoomen">${ico('<path d="M12 5v14M5 12h14"/>',16)}</button><i></i><button type="button" data-radz="out" aria-label="Radar herauszoomen">${ico('<path d="M5 12h14"/>',16)}</button></div>`+
-  `<div class="radv-dock">`+
-   `<div class="radv-dock-top"><span id="radv-badge" class="rad-badge${f.fc?" fc":rad.idx!==rad.nowIdx?" past":""}"><i></i>${f.fc?"Prognose":rad.idx!==rad.nowIdx?"Archiv":old(radMs(),1.5)?"Stand":"Live"} · ${fmtRadTime(f.t)}</span><button type="button" class="rad-now" id="radv-now"${rad.idx===rad.nowIdx?" hidden":""}>Jetzt</button></div>`+
-   radTimelineHtml("radv",frames,rad.nowIdx,hasFc)+
-   RAD_LEG+
-  `</div></div>`;
+  `<div class="rad-z radv-z">${RAD_ZOOM}</div>`+
+  `<div class="radv-dock">${dock}</div></div>`;
+}
+function openRadarFull(){
+ const dlg=$("radv"),{rain,snow}=radModes();if(!dlg||(!rain&&!snow))return;
+ const wasArea=(rad.map?.getZoom()||0)>=8;
+ dlg.innerHTML=radFullHtml();
  rad.full=true;
  dlg.showModal();
  applyAtmo();
@@ -2271,8 +2396,8 @@ radv.addEventListener("click",e=>{
  if((e.target===radv&&radvBd)||e.target.closest("#radvx")){radv.close();return}
  if(e.target.closest("#radv-play")){toggleRadar();return}
  if(e.target.closest("#radv-now")){radJumpNow();return}
- const rv=e.target.closest("[data-radv]");
- if(rv){radView(rv.dataset.radv==="area",true);return}
+ const rm=e.target.closest("[data-radm]");
+ if(rm){radSetMode(rm.dataset.radm);return}
  const rz=e.target.closest("[data-radz]");
  if(rz){if(rz.dataset.radz==="in")rad.map?.zoomIn();else rad.map?.zoomOut()}
 });
@@ -2387,12 +2512,13 @@ function weather(){
     `</div>`+
    `</div>`+
   `</div>`+
-  `<p class="wsrc">MeteoSwiss Lokalprognose &amp; 1-km-Radar${ts?` · ${ts} Uhr`:""}${C.W.ok===false?" · letzter Abruf fehlgeschlagen":""}<br>Messwerte: MeteoSwiss &amp; SLF (IMIS, CC BY 4.0) · Karte &amp; Relief: swisstopo</p>`;
+  `<p class="wsrc">MeteoSwiss Lokalprognose &amp; 1-km-Radar${ts?` · ${ts} Uhr`:""}${C.W.ok===false?" · letzter Abruf fehlgeschlagen":""}<br>Messwerte: MeteoSwiss &amp; <a href="https://www.slf.ch" target="_blank" rel="noopener">SLF</a> (CC BY 4.0) · Karte &amp; Relief: swisstopo</p>`;
  radMount();radFullSync();
 }
 // Neue Daten bei offenem Vollbild: Regler, Skala und «Jetzt»-Marke an die neue Frame-Liste anpassen
 function radFullSync(){
  if(!rad.full||!radv.open)return;
+ if(rad.mode==="snow"){radSnowText();const b=$("radv-sbadge");if(b)b.outerHTML=snowBadge("radv-sbadge");return}
  const frames=D?.radar?.frames||[];if(!frames.length)return;
  const rng=$("radv-rng"),tsl=$("radv-tsl"),hasFc=frames.some(x=>x.fc);
  if(rng)rng.max=String(frames.length-1);
@@ -2419,8 +2545,8 @@ $("wxw").addEventListener("click",e=>{
  if(e.target.closest("#rad-play")){toggleRadar();return}
  if(e.target.closest("#rad-now")){radJumpNow();return}
  if(e.target.closest("#rad-fs")){openRadarFull();return}
- const rv=e.target.closest("[data-radv]");
- if(rv){radView(rv.dataset.radv==="area",true);return}
+ const rm=e.target.closest("[data-radm]");
+ if(rm){radSetMode(rm.dataset.radm);return}
  const rz=e.target.closest("[data-radz]");
  if(rz){if(rz.dataset.radz==="in")rad.map?.zoomIn();else rad.map?.zoomOut()}
 });
