@@ -361,6 +361,24 @@ test("Karten: gespeicherte sofort, sonst lieber die Vorversion als keine", async
   assert.equal(await sw({ url, saved: old, net: off }), "v25");
 });
 
+test("Wischgesten: Blatt schliessen und Tab-Leiste einrasten", () => {
+  const c = vm.createContext({ Math });
+  vm.runInContext([pick("speedo"), pick("sheetDrops"), html.match(/^const TABS=.*$/m)[0]].join("\n").replace(/^const /gm, "var "), c);
+  assert.equal(c.sheetDrops(40, 0, 300), false);
+  assert.equal(c.sheetDrops(150, 0, 300), true);
+  assert.equal(c.sheetDrops(170, 0, 630), true);
+  assert.equal(c.sheetDrops(40, 0.8, 300), true);
+  assert.equal(c.sheetDrops(150, -0.6, 300), false);
+  assert.equal(c.navSnap(0.4, 0), 0);
+  assert.equal(c.navSnap(0.6, 0), 1);
+  assert.equal(c.navSnap(0.4, 0.005), 1);
+  assert.equal(c.navSnap(2, 0.05), 2);
+  const s = c.speedo(0, 0);
+  s.add(10, 10); s.add(20, 20);
+  assert.ok(s.end(30) > 0.5);
+  assert.equal(s.end(200), 0);
+});
+
 test("CSP-Hashes passen zu allen Script-Blöcken und keine Inline-Event-Handler", () => {
   const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
   assert.ok(csp, "CSP-Meta-Tag fehlt");

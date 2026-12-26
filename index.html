@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-+5z6kkr8huY88BX8f6G+C9vRwcU/FerhC55k+ywFmII='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://vectortiles.geo.admin.ch https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-F6GkFjR0VSLuiPjnAQ4Wu06FtNrnBhohmGfQ8tyLVTQ='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://vectortiles.geo.admin.ch https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -209,8 +209,9 @@ main{position:absolute;inset:0;z-index:1}
 }
 
 /* sheet (phone: bottom sheet, desktop: right panel) */
-#sheet{position:absolute;left:0;right:0;bottom:0;max-height:78%;background:var(--surface-hi);border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;box-shadow:0 -10px 32px rgba(0,0,0,.32);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);padding:8px 16px calc(114px + var(--sb));transform:translateY(110%);transition:transform .26s var(--ease),opacity .2s ease;z-index:12;visibility:hidden}
-#sheet.open{transform:none;visibility:visible}
+#sheet{position:absolute;left:0;right:0;bottom:0;max-height:78%;background:var(--surface-hi);border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;box-shadow:0 -10px 32px rgba(0,0,0,.32);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);padding:8px 16px calc(114px + var(--sb));transform:translateY(110%);transition:transform .26s var(--ease),opacity .2s ease,visibility 0s .26s;z-index:12;visibility:hidden;pointer-events:none}
+#sheet.open{transform:none;visibility:visible;pointer-events:auto;transition:transform .26s var(--ease),opacity .2s ease}
+#sheet.drag{transition:none;user-select:none;-webkit-user-select:none}
 #sheet .handle{width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.32);margin:0 auto 8px}
 @media (min-width:900px){
  #sheet{left:auto;right:24px;top:88px;bottom:auto;width:360px;max-height:calc(100% - 112px);border-bottom:1px solid var(--line);border-radius:14px;box-shadow:0 16px 42px rgba(0,0,0,.38);padding:16px;transform:translateX(24px);opacity:0}
@@ -306,8 +307,9 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 #app:not([data-tab=map]) #pick{flex:none;height:44px;max-width:calc(100% - 120px)}
 #app:not([data-tab=map]) #pick .brand{display:none}
 [data-tab=weather] #pick{background:rgba(15,23,42,.26)}
-#nav{position:absolute;left:calc(20px + var(--sl));right:calc(20px + var(--sr));bottom:calc(20px + var(--sb));height:64px;display:flex;gap:4px;padding:5px;isolation:isolate;border-radius:32px;background:var(--glass);border:1px solid var(--glass-l);box-shadow:0 10px 30px var(--glass-sh),inset 0 1px 0 var(--glass-hl);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);z-index:20;transition:background .3s ease,border-color .3s ease}
-#nav .ind{position:absolute;left:5px;top:5px;bottom:5px;width:calc((100% - 18px)/3);border-radius:27px;background:var(--ind);box-shadow:inset 0 1px 0 var(--ind-hl);transform:translateX(calc(var(--ti,0) * (100% + 4px)));transition:transform .38s cubic-bezier(.34,1.32,.64,1),background .3s ease;z-index:-1}
+#nav{position:absolute;left:calc(20px + var(--sl));right:calc(20px + var(--sr));bottom:calc(20px + var(--sb));height:64px;display:flex;gap:4px;padding:5px;isolation:isolate;border-radius:32px;background:var(--glass);border:1px solid var(--glass-l);box-shadow:0 10px 30px var(--glass-sh),inset 0 1px 0 var(--glass-hl);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);z-index:20;touch-action:none;user-select:none;-webkit-user-select:none;transition:background .3s ease,border-color .3s ease}
+#nav .ind{position:absolute;left:5px;top:5px;bottom:5px;width:calc((100% - 18px)/3);border-radius:27px;background:var(--ind);box-shadow:inset 0 1px 0 var(--ind-hl);transform:translateX(calc(var(--ti,0) * (100% + 4px)));transition:transform .38s cubic-bezier(.34,1.32,.64,1),scale .2s ease,background .3s ease;z-index:-1}
+#nav.drag .ind{scale:1.05 1.1;transition:transform .1s ease-out,scale .2s ease}
 #nav button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:27px;color:rgba(255,255,255,.88);font-size:11px;font-weight:500;transition:color .26s ease}
 #nav button svg{stroke-width:1.6}
 #nav button[aria-current=page]{color:#fff;font-weight:600}
@@ -1485,6 +1487,39 @@ sheet.addEventListener("click",e=>{
  if(e.target.closest("[data-x]")){closeSheet();return}
  const b=e.target.closest("[data-li]");if(b){pick(+b.dataset.li,true)}
 });
+// Tempo in px/ms, geglättet; 0, wenn der Finger vor dem Loslassen stillstand
+const speedo=(p,t)=>{let v=0;return{add(q,u){if(u>t){v=v*.4+(q-p)/(u-t)*.6;p=q;t=u}},end:u=>u-t>80?0:v}};
+// Blatt nach unten wischen (Handy): nur wenn der Inhalt ganz oben steht, sonst scrollt er
+const sheetDrops=(y,v,h)=>v>.5||(v>-.2&&y>Math.min(140,h*.35));
+let sd=null,sdSkip=false;
+const sdStart=(x,y,t)=>{sd=!isDesk()&&sheet.classList.contains("open")&&sheet.scrollTop<=0?{x,y,on:false,d:0,sp:speedo(y,t)}:null};
+// true: Die Bewegung gehört dem Blatt, der Browser soll nicht scrollen
+function sdMove(x,y,t){
+ if(!sd)return false;
+ const dx=x-sd.x,dy=y-sd.y;sd.sp.add(y,t);
+ if(!sd.on){
+  if(dy<=0||dy<Math.abs(dx)){if(Math.hypot(dx,dy)>6)sd=null;return false}
+  if(dy<=6)return true;
+  sd.on=true;sd.y+=6;sheet.classList.add("drag");
+ }
+ sd.d=Math.max(0,y-sd.y);sheet.style.transform=`translateY(${sd.d}px)`;
+ return true;
+}
+function sdEnd(t,cancel){
+ const s=sd;sd=null;if(!s||!s.on)return;
+ sdSkip=true;setTimeout(()=>{sdSkip=false});
+ sheet.classList.remove("drag");sheet.style.transform="";
+ if(!sheet.classList.contains("open"))return;
+ if(!cancel&&sheetDrops(s.d,s.sp.end(t),sheet.offsetHeight))closeSheet();else if(s.stale)renderAll();
+}
+// Touch-Events statt Pointer-Events: Nur so lässt sich das native Scrollen je nach Richtung verhindern
+sheet.addEventListener("touchstart",e=>{if(e.touches.length>1){sdEnd(e.timeStamp,true);return}const p=e.touches[0];sdStart(p.clientX,p.clientY,e.timeStamp)},{passive:true});
+sheet.addEventListener("touchmove",e=>{const p=e.touches[0];if(sdMove(p.clientX,p.clientY,e.timeStamp)&&e.cancelable)e.preventDefault()},{passive:false});
+sheet.addEventListener("touchend",e=>sdEnd(e.timeStamp));sheet.addEventListener("touchcancel",e=>sdEnd(e.timeStamp,true));
+sheet.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&!e.button)sdStart(e.clientX,e.clientY,e.timeStamp)});
+addEventListener("pointermove",e=>{if(e.pointerType==="mouse")sdMove(e.clientX,e.clientY,e.timeStamp)});
+addEventListener("pointerup",e=>{if(e.pointerType==="mouse")sdEnd(e.timeStamp)});
+sheet.addEventListener("click",e=>{if(sdSkip){e.preventDefault();e.stopPropagation()}},true);
 sheet.addEventListener("toggle",syncSheetRect,true);
 $("chip1").onclick=()=>{if(sheet.classList.contains("open")&&sheetMode==="list"){closeSheet();return}sel=null;applySel();openSheet("list")};
 $("chip-closed").onclick=()=>{sel=null;applySel();openSheet("list")};
@@ -1558,13 +1593,35 @@ function setArea(a){
 function setTab(t){
  tab=t;closePicker();app.dataset.tab=t;
  $("vmap").hidden=t!=="map";$("vwx").hidden=t!=="weather";$("vcam").hidden=t!=="cams";
- const idx={map:0,weather:1,cams:2}[t];$("nav").style.setProperty("--ti",idx);
+ nav.style.setProperty("--ti",TABS.indexOf(t));
  document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===t?"page":"false"));
  if(t!=="weather"){stopRadar();rad.t=0}
  if(t==="weather")weather();else applyAtmo();
  if(t==="cams")cams();if(t==="map")requestAnimationFrame(placeLabels);
 }
-$("nav").addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)setTab(b.dataset.tab)});
+// Leiste: Die Markierung folgt dem Finger, beim Loslassen öffnet der nächste Tab
+const TABS=["map","weather","cams"],navSnap=(i,v)=>Math.min(2,Math.max(0,Math.round(i+v*120)));
+const nav=$("nav");let nd=null,ndSkip=false;
+nav.addEventListener("pointerdown",e=>{
+ if(nd||e.button>0)return;
+ const [a,b]=[...nav.querySelectorAll("button")].map(x=>x.getBoundingClientRect());
+ nd={id:e.pointerId,x:e.clientX,x0:a.left+a.width/2,step:b.left-a.left,i:0,on:false,sp:speedo(e.clientX,e.timeStamp)};
+});
+addEventListener("pointermove",e=>{
+ if(!nd||e.pointerId!==nd.id)return;
+ nd.sp.add(e.clientX,e.timeStamp);
+ if(!nd.on){if(Math.abs(e.clientX-nd.x)<=6)return;nd.on=true;nav.classList.add("drag");try{nav.setPointerCapture(nd.id)}catch(_){}}
+ nd.i=Math.min(2,Math.max(0,(e.clientX-nd.x0)/nd.step));nav.style.setProperty("--ti",nd.i);
+});
+const navUp=e=>{
+ if(!nd||e.pointerId!==nd.id)return;
+ const n=nd;nd=null;if(!n.on)return;
+ ndSkip=true;setTimeout(()=>{ndSkip=false});nav.classList.remove("drag");
+ const t=e.type==="pointerup"?TABS[navSnap(n.i,n.sp.end(e.timeStamp)/n.step)]:tab;
+ if(t===tab)nav.style.setProperty("--ti",TABS.indexOf(t));else setTab(t);
+};
+addEventListener("pointerup",navUp);addEventListener("pointercancel",navUp);
+nav.addEventListener("click",e=>{if(ndSkip)return;const b=e.target.closest("button[data-tab]");if(b)setTab(b.dataset.tab)});
 addEventListener("keydown",e=>{if(e.key!=="Escape"||camOpen())return;if(app.classList.contains("pk"))closePicker();else if($("wx-menu")&&!$("wx-menu").hidden)closeWxPick();else if(sheet.classList.contains("open"))closeSheet()});
 
 // ---------- Wetter: MeteoSwiss-Lokalprognose, plastische Wetter-Icons & dynamischer Himmel
@@ -2898,7 +2955,8 @@ function refreshSheet(){
 }
 function renderAll(){
  chips();
- if(sheet.classList.contains("open")){if((sel&&!ITEMS[sel.i])||(snSel&&!snSel.startsWith("pk:")&&!snowOf(snSel)))closeSheet();else refreshSheet()}
+ if(sd&&sd.on)sd.stale=true; // während des Wischens nicht neu aufbauen, sonst verliert der Finger sein Ziel
+ else if(sheet.classList.contains("open")){if((sel&&!ITEMS[sel.i])||(snSel&&!snSel.startsWith("pk:")&&!snowOf(snSel)))closeSheet();else refreshSheet()}
  if(tab==="weather")weather();else applyAtmo();
  cams();
 }
