@@ -5,7 +5,7 @@
 3. MeteoSwiss Open Data, Lokalprognosen (per HTTP-Range-Suche, ~1.7 MB statt ~137 MB)
 Fällt eine Quelle aus, bleibt der letzte gute Stand aus der bisherigen data.json erhalten.
 """
-import base64
+import bisect
 import concurrent.futures as cf
 import datetime as dt
 import json
@@ -14,11 +14,14 @@ import os
 import re
 import struct
 import sys
+import tempfile
 import time
+from urllib.parse import urlparse
 import zlib
 import zoneinfo
 
 import requests
+from requests.adapters import HTTPAdapter
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "site/data.json"
 PREV = os.environ.get("PREV_JSON", "")
@@ -26,9 +29,15 @@ RESORT_URL = "https://www.jungfrau.ch/api/live-data/resort?locale=de"
 JF_SEASON_URL = "https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/"
 AD_URL = "https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten"
 SLF = "https://measurement-api.slf.ch/public/api"
+SLF_SKIP = {"TRU1"}  # Schwarzhorn 3088 m (Walliser Grenze): zu hoch für 1900–2330 m Lifte in Adelboden-Lenk
 SLF_BULLETIN_URL = "https://aws.slf.ch/api/bulletin/caaml/de/json"
 SLF_REGIONS = {"gw": "CH-1242", "fi": "CH-1242", "mu": "CH-1234", "ad": "CH-1226"}
 AVAL_MAP = {"low": 1, "moderate": 2, "considerable": 3, "high": 4, "very_high": 5}
+TRANSIT_URL = "https://transport.opendata.ch/v1/stationboard"
+TRANSIT_CONN_URL = "https://transport.opendata.ch/v1/connections"
+WARNINGS_URL = "https://feeds.meteoalarm.org/api/v1/warnings/feeds-switzerland"
+WARN_TYPES = {"1": "wind", "2": "snow", "3": "thunder", "4": "fog", "5": "heat", "6": "cold", "8": "fire", "10": "rain", "11": "flood", "12": "rain"}
+WARN_MIN_CEIL = 950.0  # Warnungen nur für Tieflagen (<950 m, z. B. Strassenglätte) ignorieren
 MS = "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting"
 # (point_id, point_type_id, Anzeige, Höhe m) aus ogd-local-forecasting_meta_point.csv
 MS_POINTS = {
@@ -36,6 +45,7 @@ MS_POINTS = {
     "kleinescheidegg": (4270, 1, "Kleine Scheidegg", 2060),
     "wengen": (382300, 2, "Wengen", 1277),
     "grindelwald": (381800, 2, "Grindelwald", 1038),
+    "schwarzhoren": (722, 3, "Schwarzhoren", 2928),  # Gipfel 2.2 km von Oberjoch: Wind für exponierte First-Bahnen
     "oberlaeger": (4271, 1, "First (Oberläger)", 1980),
     "schilthorn": (1028, 3, "Schilthorn", 2969),
     "muerren": (4824, 1, "Mürren", 1660),
@@ -55,30 +65,37 @@ MS_HOURLY = {
     "p": "rp0003i0",
 }
 MS_DAILY = {"c": "jp2000d0", "mn": "tre200pn", "mx": "tre200px", "r": "rka150p0"}
+# Gemessene Temperatur je Prognosepunkt, nur wo eine offene Station nah und auf ähnlicher Höhe (< 200 m) steht.
+# ("smn", Kürzel, Name, Höhe m) = MeteoSwiss-Station, ("slf", Code) = SLF-IMIS-Station (Name/Höhe aus data.json).
+# Ohne Station (Lenk, Mürren, Lauterbrunnen, Grindelwald, Wengen, Lohnerhütte) bleibt es bei der Prognose.
+WX_OBS = {
+    "adelboden": ("smn", "ABO", "Adelboden", 1324),
+    "schilthorn": ("slf", "SCH1"),
+    "albristhorn": ("slf", "FAE1"),
+    "eigergletscher": ("slf", "MAN1"),
+    "kleinescheidegg": ("slf", "LHO2"),
+    "oberlaeger": ("slf", "FIR2"),
+}
+SMN_T_URL = "https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/{s}/ogd-smn_{s}_t_now.csv"
+LAPSE = 0.0065  # °C pro m (Standardatmosphäre), nur für die kleinen Höhenunterschiede oben
+OBS_MAX_AGE = dt.timedelta(hours=3)
 MS_HOURS = 48  # heute und morgen (Schweizer Zeit)
 MS_DAYS = 7
 RADAR_STAC = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-radar-precip/items"
 RADAR_META_POINTS = f"{MS}/ogd-local-forecasting_meta_point.csv"
 RADAR_CCS4 = (710, 640, 2255000, 1480000)  # (W, H, E0, N1) in LV95 (1 km/px)
 RADAR_CROP = (225, 180, 360, 230)  # (c0, r0, w, h) -> E 2480..2840 km, N 1070..1300 km
-RADAR_THRESH = (0.08, 0.25, 0.63, 1.6, 4.0, 10.0, 25.0, 63.0)
-SNOW_THRESH = (0.08, 0.4, 1.2, 3.5)
-RADAR_PAL = (
-    (0, 0, 0, 0),
-    (147, 197, 253, 165),
-    (56, 189, 248, 205),
-    (2, 132, 199, 225),
-    (34, 197, 94, 235),
-    (234, 179, 8, 242),
-    (249, 115, 22, 248),
-    (239, 68, 68, 252),
-    (217, 70, 239, 255),
-    # Schnee-Palette (Indizes 9..12): Eisweiss -> Eisblau -> Lavendel -> Violett
-    (224, 242, 254, 175),
-    (186, 230, 253, 215),
-    (196, 181, 253, 235),
-    (167, 139, 250, 250),
-)
+# Klassengrenzen der MeteoSwiss-Niederschlagskarte (mm/h): Klasse k = THRESH[k-1] .. THRESH[k]
+RADAR_THRESH = (0.2, 1.0, 2.0, 4.0, 6.0, 10.0, 20.0, 40.0, 60.0)
+# Werte genau auf (oder durch Rundung knapp unter) einer Schwelle gehören zur Klasse (MeteoSwiss: «0.2 bis 1»)
+RADAR_EPS = 1e-6
+RADAR_SIMPLIFY = 0.15  # km Toleranz beim Vereinfachen der Konturen (Gitter: 1 km)
+# Obergrenze je Frame (JSON-Bytes), damit data.json auf dem Handy klein bleibt. Reicht stärkeres Vereinfachen nicht,
+# wird auf einem gröberen Raster nachgezeichnet (km je Zelle, Maximum der Zellen: starke Gewitterkerne bleiben).
+# Raster mit mehr als RADAR_MAX_CROSSINGS Konturschnitten werden gar nicht erst versucht (zu gross, zu langsam).
+RADAR_MAX_BYTES = 45_000
+RADAR_GRIDS = (1, 2, 4, 8, 16)
+RADAR_MAX_CROSSINGS = 20_000
 RADAR_DISK = [
     (dx, dy, 1.0 - (dx * dx + dy * dy) / 22.0)
     for dy in range(-4, 5)
@@ -86,9 +103,16 @@ RADAR_DISK = [
     if dx * dx + dy * dy <= 18
 ]
 UA = {"User-Agent": "CoreLifts (github.com/godinezjoel/CoreLifts)"}
+SESSION = requests.Session()
+SESSION.headers.update(UA)
+_ADAPTER = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+SESSION.mount("https://", _ADAPTER)
+_SLF_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+MAX_HTTP_BYTES = 10_000_000
+MAX_CSV_BYTES = 60_000_000
 AREA_MAP = {"grindelwald_wengen": "gw", "grindelwald_first": "fi", "muerren_schilthorn": "mu"}
 CENTERS = {"gw": (7.955, 46.595), "fi": (8.055, 46.650), "mu": (7.870, 46.560), "ad": (7.510, 46.463)}
-BBOXES = [(7.80, 46.52, 8.12, 46.70), (7.45, 46.42, 7.65, 46.55)]
+BBOXES = [(7.80, 46.52, 8.12, 46.70), (7.37, 46.36, 7.65, 46.55)]
 HY = str.maketrans({"‑": "-", "‐": "-", "–": "–", "\u00a0": " "})
 ZURICH = zoneinfo.ZoneInfo("Europe/Zurich")
 
@@ -134,18 +158,63 @@ def log(*a):
     print(*a, flush=True)
 
 
-def get(url, **kw):
+def _finite(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    f = float(v)
+    return f if math.isfinite(f) else None
+
+
+def _parse_finite(s):
+    v = float(s)
+    if not math.isfinite(v):
+        raise ValueError("non-finite float")
+    return v
+
+
+def _valid_geo_href(href):
+    if not isinstance(href, str) or not href:
+        return False
+    u = urlparse(href)
+    host = (u.hostname or "").lower()
+    return u.scheme == "https" and (host == "geo.admin.ch" or host.endswith(".geo.admin.ch")) and u.username is None and u.password is None
+
+
+def _check_https(r):
+    u = getattr(r, "url", None)
+    if isinstance(u, str) and u and not u.startswith("https://"):
+        raise ValueError("non-https redirect: " + u)
+
+
+def get(url, max_bytes=MAX_HTTP_BYTES, **kw):
+    if not str(url).startswith("https://"):
+        raise ValueError("non-https url: " + str(url))
     for i in range(3):
         try:
-            r = requests.get(url, headers=UA, timeout=30, **kw)
-            r.raise_for_status()
-            return r
+            r = SESSION.get(url, timeout=30, stream=True, **kw)
+            try:
+                r.raise_for_status()
+                _check_https(r)
+                chunks, total = [], 0
+                for ch in r.iter_content(chunk_size=65536):
+                    if not ch:
+                        continue
+                    total += len(ch)
+                    if total > max_bytes:
+                        raise ValueError(f"response too large (>{max_bytes} B): {url}")
+                    chunks.append(ch)
+                r._content = b"".join(chunks)
+                return r
+            finally:
+                r.close()
         except requests.HTTPError as e:
             code = e.response.status_code if e.response is not None else 0
             if 400 <= code < 500 and code not in (408, 429):
                 raise  # 404 & Co. werden durch Warten nicht besser
             log("retry", url, e)
             time.sleep(2 + i * 3)
+        except ValueError:
+            raise
         except Exception as e:
             log("retry", url, e)
             time.sleep(2 + i * 3)
@@ -302,8 +371,6 @@ def parse_resort(data, today=None):
         lifts_sum = s.get("lifts") or {}
         peak_snow = s.get("peakSnow") or {}
         aval = (s.get("avalancheRisk") or {}).get("level")
-        valley_el = ((res.get("resort") or {}).get("valley") or {}).get("elevation")
-        peak_el = ((res.get("resort") or {}).get("peak") or {}).get("elevation")
         msgs = [re.sub(r"\*+", "", m).strip() for m in ((s.get("messages") or {}).get("de") or []) if m.strip()]
         rep = ((s.get("pistesReport") or {}).get("de") or "").strip()
         info = " ".join(msgs) or (rep if rep and "www.jungfrau.ch" not in rep else None)
@@ -334,9 +401,13 @@ def parse_resort(data, today=None):
             by_grp.setdefault(grp, []).append(item)
         groups = [{"g": g, "items": items} for g, items in by_grp.items()]
 
+        EXTRA_PARKS_MU = {"Snowpark Engetal", "Snowpark Maulerhubel", "Pända Snowpark"}
         sections = {}
         raw_tracks = sorted(
-            (t for t in (res.get("tracks") or []) if t.get("showInReport")),
+            (
+                t for t in (res.get("tracks") or [])
+                if t.get("showInReport") or (key == "mu" and t.get("trackType") == "FUN" and (t.get("name") or "").strip() in EXTRA_PARKS_MU)
+            ),
             key=lambda t: (t.get("orderInReport") or 0, t.get("name") or ""),
         )
         for t in raw_tracks:
@@ -363,7 +434,6 @@ def parse_resort(data, today=None):
             "newsnow": peak_snow.get("last24hInCm"),
             "quality": QUALITY_DE.get(cond) if cond and cond != "UNAVAILABLE" else None,
             "aval": int(aval) if aval else None,
-            "alt": f"{valley_el}–{peak_el} m" if valley_el and peak_el else None,
             "hours": _area_hours(groups),
             "info": info,
             "groups": groups,
@@ -498,7 +568,6 @@ def parse_adelboden(html_text, today=None):
         "newsnow": None,
         "quality": None,
         "aval": None,
-        "alt": "1260–2330 m",
         "info": None,
         "hours": _area_hours(groups),
         "season": _extract_ad_season(lifts_blk, today),
@@ -580,13 +649,15 @@ def slf_auto_due(prev, now):
     """Automatische Stationen messen alle 30 min."""
     times = [s.get("time") for s in (prev.get("snow") or []) + (prev.get("wind") or [])]
     times = [t for t in times if _ts(t)]
+    if not any(not p.get("m") for p in prev.get("map") or []):
+        return True
     return not times or not fresh(max(times, key=_ts), now, minutes=35)
 
 
 def slf_manual_due(prev, now):
     """Messfelder melden einmal am Morgen: ab 7 Uhr bis alle den heutigen Wert haben, längstens bis Mittag."""
     man = prev.get("manual") or []
-    if not man:
+    if not man or not any(p.get("m") for p in prev.get("map") or []):
         return True
     loc = now.astimezone(ZURICH)
     return 7 <= loc.hour < 12 and any(
@@ -594,41 +665,110 @@ def slf_manual_due(prev, now):
     )
 
 
+def _merge_hn3(new, old, now):
+    """Führt bis zu 3 Tage Tages-Neuschnee (hn_d) pro Station zusammen und berechnet hn3 (72 h)."""
+    prev_by = {s["code"]: s.get("hn_d") or {} for s in (old or [])}
+    cutoff = (now.astimezone(ZURICH).date() - dt.timedelta(days=3)).isoformat()
+    for s in new:
+        merged = {k: v for k, v in prev_by.get(s["code"], {}).items() if k >= cutoff and v is not None}
+        for k, v in (s.get("hn_d") or {}).items():
+            fv = _finite(v)
+            if k >= cutoff and fv is not None:
+                merged[k] = round(fv, 1)
+        if merged:
+            s["hn_d"] = dict(sorted(merged.items())[-3:])
+            s["hn3"] = round(sum(s["hn_d"].values())) if len(s["hn_d"]) >= 2 else None
+        else:
+            s.pop("hn_d", None)
+            s["hn3"] = None
+    return new
+
+
+def _in_ch(s):
+    """Station mit gültiger Lage im Kartenausschnitt der Schweiz (samt Liechtenstein)."""
+    lon, lat = _finite(s.get("lon")), _finite(s.get("lat"))
+    return lon is not None and lat is not None and 5.9 <= lon <= 10.6 and 45.8 <= lat <= 47.9
+
+
+def _map_point(s, hs, hn, time, manual=False):
+    """Kompakter Kartenpunkt der Schneehöhenkarte (ganze Schweiz)."""
+    p = {
+        "c": s["code"],
+        "n": str(s.get("label") or s["code"]),
+        "x": round(float(s["lon"]), 4),
+        "y": round(float(s["lat"]), 4),
+        "e": round(_finite(s.get("elevation")) or 0),
+        "hs": round(hs),
+        "hn": None if hn is None else round(hn),
+        "t": time,
+    }
+    if manual:
+        p["m"] = 1
+    return p
+
+
+def _merge_map(new, old, manual, now):
+    """Erneuert die Kartenpunkte einer Stationsart; Stationen ohne neuen Wert bleiben bis 3 Tage stehen."""
+    have = {p["c"] for p in new or []}
+    keep = [p for p in old or [] if bool(p.get("m")) != manual]
+    mine = [p for p in old or [] if bool(p.get("m")) == manual and p.get("c") not in have]
+    pts = [p for p in list(new or []) + mine if fresh(p.get("t"), now, days=3)]
+    return sorted(keep + pts, key=lambda p: p["c"])
+
+
 def parse_slf(prev=None, now=None):
     """Holt nur die fälligen Stationsarten, der Rest kommt aus der bisherigen data.json."""
     prev = prev or {}
     now = now or dt.datetime.now(dt.timezone.utc)
-    out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual")}
+    out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual", "map")}
     if slf_auto_due(prev, now):
-        snow, wind = parse_slf_auto()
+        snow, wind, pts = parse_slf_auto()
+        _merge_hn3(snow, out["snow"], now)
         out["snow"], out["wind"] = _keep_missing(snow, out["snow"], now), _keep_missing(wind, out["wind"], now)
+        out["map"] = _merge_map(pts, out["map"], False, now)
     else:
         log("SLF auto reuse")
     if slf_manual_due(prev, now):
-        out["manual"] = _keep_missing(parse_slf_manual(), out["manual"], now)
+        man, pts = parse_slf_manual()
+        _merge_hn3(man, out["manual"], now)
+        out["manual"] = _keep_missing(man, out["manual"], now)
+        out["map"] = _merge_map(pts, out["map"], True, now)
     else:
         log("SLF manual reuse")
     return out
 
 
 def parse_slf_auto():
-    st = get(f"{SLF}/imis/stations").json()
-    st = [s for s in st if in_bboxes(s["lon"], s["lat"])]
+    """Alle IMIS-Stationen mit einer einzigen Abfrage (letzte 24 h); Details nur für die eigenen Gebiete."""
+    st_all = [
+        s for s in get(f"{SLF}/imis/stations").json()
+        if _SLF_CODE_RE.match(str(s.get("code") or "")) and s.get("code") not in SLF_SKIP and _in_ch(s)
+    ]
     daily = {}
     try:
-        for d in get(f"{SLF}/imis/daily-snow").json():
+        for d in get(f"{SLF}/imis/daily-snow", params={"period_in_days": 3}).json():
             daily.setdefault(d["station_code"], []).append(d)
     except Exception as e:
         log("daily-snow fail", e)
+    by_code = {}
+    for m in get(f"{SLF}/imis/measurements").json():
+        if isinstance(m, dict) and m.get("station_code") and m.get("measure_date"):
+            by_code.setdefault(m["station_code"], []).append(m)
 
-    with cf.ThreadPoolExecutor(8) as ex:
-        imis_res = list(ex.map(lambda s: _fetch_station(f"imis/station/{s['code']}/measurements"), st))
-
-    snow, wind = [], []
-    for s, ms in zip(st, imis_res):
+    snow, wind, pts = [], [], []
+    for s in st_all:
+        ms = by_code.get(s["code"])
         if not ms:
             continue
         ms = sorted(ms, key=lambda m: m["measure_date"])
+        is_snow = s["type"].startswith("SNOW")
+        dd = sorted(daily.get(s["code"], []), key=lambda d: d["measure_date"])
+        if is_snow:
+            last_hs = next((m for m in reversed(ms) if _finite(m.get("HS")) is not None), None)
+            if last_hs:
+                pts.append(_map_point(s, _finite(last_hs["HS"]), _finite(dd[-1].get("HN_1D")) if dd else None, last_hs["measure_date"]))
+        if not in_bboxes(s["lon"], s["lat"]):
+            continue
         last = ms[-1]
         base = {
             "code": s["code"],
@@ -636,57 +776,386 @@ def parse_slf_auto():
             "elev": round(s["elevation"]),
             "area": nearest_area(s["lon"], s["lat"]),
             "time": last["measure_date"],
-            "ta": last.get("TA_30MIN_MEAN"),
+            "ta": _finite(last.get("TA_30MIN_MEAN")),
         }
-        if s["type"].startswith("SNOW"):
-            hs = [m.get("HS") for m in ms]
+        if is_snow:
+            hs = [_finite(m.get("HS")) for m in ms]
             vals = [h for h in hs if h is not None]
-            dd = sorted(daily.get(s["code"], []), key=lambda d: d["measure_date"])
+            hn_d = {
+                str(d["measure_date"])[:10]: round(fv, 1)
+                for d in dd
+                if (fv := _finite(d.get("HN_1D"))) is not None and len(str(d.get("measure_date") or "")) >= 10
+            }
             base.update({
                 "hs": round(vals[-1]) if vals else None,
                 "d24": round(vals[-1] - vals[0]) if len(vals) > 1 else None,
-                "hn": dd[-1]["HN_1D"] if dd else None,
+                "hn": _finite(dd[-1]["HN_1D"]) if dd else None,
+                "hn_d": hn_d,
                 "series": [None if h is None else round(h, 1) for h in hs],
             })
             snow.append(base)
         else:
             base.update({
-                "vw": last.get("VW_30MIN_MEAN"),
-                "vmax": last.get("VW_30MIN_MAX"),
-                "dw": last.get("DW_30MIN_MEAN"),
+                "vw": _finite(last.get("VW_30MIN_MEAN")),
+                "vmax": _finite(last.get("VW_30MIN_MAX")),
+                "dw": _finite(last.get("DW_30MIN_MEAN")),
             })
             wind.append(base)
 
     log("SLF snow", [(s["code"], s["hs"], s["hn"]) for s in snow])
     log("SLF wind", [(s["code"], s["vw"]) for s in wind])
-    if not snow and not wind:
+    log("SLF map", len(pts))
+    if not pts or (not snow and not wind):
         raise ValueError("keine SLF-Stationsdaten")
-    return snow, wind
+    return snow, wind, pts
 
 
 def parse_slf_manual():
-    manual = []
+    """Messfelder: letzter Wert aller Stationen in einer Abfrage (Karte), Verlauf nur für die eigenen Gebiete."""
+    manual, pts = [], []
     try:
-        sp = get(f"{SLF}/study-plot/stations").json()
-        sp = [s for s in sp if in_bboxes(s["lon"], s["lat"])]
+        sp_all = [s for s in get(f"{SLF}/study-plot/stations").json() if _SLF_CODE_RE.match(str(s.get("code") or "")) and _in_ch(s)]
+        try:
+            last = {m["station_code"]: m for m in sorted(
+                (m for m in get(f"{SLF}/study-plot/measurements").json() if isinstance(m, dict) and m.get("station_code") and m.get("measure_date")),
+                key=lambda m: m["measure_date"],
+            )}
+            for s in sp_all:
+                m = last.get(s["code"])
+                if m and _finite(m.get("HS")) is not None:
+                    pts.append(_map_point(s, _finite(m["HS"]), _finite(m.get("HN_1D")), m["measure_date"], manual=True))
+        except Exception as e:
+            log("study-plot map fail", e)
+        sp = [s for s in sp_all if in_bboxes(s["lon"], s["lat"])]
         with cf.ThreadPoolExecutor(4) as ex:
             sp_res = list(ex.map(lambda s: _fetch_station(f"study-plot/station/{s['code']}/measurements"), sp))
         for s, ms in zip(sp, sp_res):
             if ms:
-                last = sorted(ms, key=lambda m: m["measure_date"])[-1]
+                ms = sorted(ms, key=lambda m: m["measure_date"])
+                last = ms[-1]
+                hn_d = {
+                    str(m["measure_date"])[:10]: round(fv, 1)
+                    for m in ms
+                    if (fv := _finite(m.get("HN_1D"))) is not None and len(str(m.get("measure_date") or "")) >= 10
+                }
                 manual.append({
                     "code": s["code"],
                     "name": s["label"],
                     "elev": round(s["elevation"]),
                     "area": nearest_area(s["lon"], s["lat"]),
                     "time": last["measure_date"],
-                    "hs": last.get("HS"),
-                    "hn": last.get("HN_1D"),
+                    "hs": _finite(last.get("HS")),
+                    "hn": _finite(last.get("HN_1D")),
+                    "hn_d": hn_d,
                 })
     except Exception as e:
         log("study-plot fail", e)
-    log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual])
-    return manual
+    log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual], "map", len(pts))
+    return manual, pts
+
+
+# ---------------- ÖV-Störungswarnung Münsingen <-> Skigebiet (transport.opendata.ch) ----------------
+# Morgens Hinfahrt ab Münsingen, abends Rückfahrt nach Münsingen. Verspätungen kommen aus /v1/connections
+# (Echtzeit je Teilstrecke), Ausfälle aus /v1/stationboard?showCancelled=1 der Umsteigebahnhöfe, weil
+# ausgefallene Züge in /v1/connections einfach fehlen.
+TRANSIT_HOME = "8507006"  # Münsingen
+TRANSIT_ROUTES = {
+    "gt": "8505226",  # Grindelwald Terminal
+    "gf": "8507350",  # Grindelwald (Firstbahn)
+    "lb": "8507384",  # Lauterbrunnen
+    "ad": "8530309",  # Adelboden Oey (Sillerenbahn)
+}
+TRANSIT_HORIZON = 90  # Minuten ab jetzt, in denen Abfahrten am Startort geprüft werden
+
+
+def transit_window(now):
+    """'hin' morgens (05:45–10:35), 'rueck' abends (14:45–19:05) Schweizer Zeit, sonst None."""
+    loc = now.astimezone(ZURICH)
+    m = loc.hour * 60 + loc.minute
+    if 345 <= m <= 635:
+        return "hin"
+    if 885 <= m <= 1145:
+        return "rueck"
+    return None
+
+
+def _stop_delay(stop):
+    """Verspätung in Minuten aus delay oder strikt gepaarter Prognose-Differenz (departure/arrival)."""
+    best = 0
+    if not isinstance(stop, dict):
+        return 0
+    d = stop.get("delay")
+    if isinstance(d, (int, float)) and d > best:
+        best = int(round(d))
+    prog = stop.get("prognosis") or {}
+    for k in ("departure", "arrival"):
+        t1, t0 = _ts(prog.get(k)), _ts(stop.get(k))
+        if t1 and t0:
+            diff = int(round((t1 - t0).total_seconds() / 60.0))
+            if diff > best:
+                best = diff
+    return best
+
+
+def _sid(stop):
+    return str(((stop or {}).get("station") or {}).get("id") or "")
+
+
+def _sname(stop):
+    return str(((stop or {}).get("station") or {}).get("name") or "")
+
+
+def _line(j):
+    return " ".join(x for x in (str(j.get("category") or ""), str(j.get("number") or "")) if x).strip()
+
+
+def _zh_hm(t):
+    return t.astimezone(ZURICH).strftime("%H:%M")
+
+
+def transit_legs(data, now):
+    """Fahrten (Teilstrecken mit Zug/Bus) der Verbindungen, die in den nächsten 90 min am Startort abfahren."""
+    conns = data.get("connections") if isinstance(data, dict) else None
+    if not isinstance(conns, list):
+        raise ValueError("ungültige transport.opendata.ch-Verbindungen")
+    out = []
+    for c in conns:
+        legs = [s for s in (c.get("sections") or []) if isinstance(s, dict) and isinstance(s.get("journey"), dict)]
+        if not legs:
+            continue
+        dep = legs[0].get("departure") or {}
+        t0 = _ts(dep.get("departure"))
+        if t0 is None:
+            continue
+        eff = _ts((dep.get("prognosis") or {}).get("departure")) or (t0 + dt.timedelta(minutes=_stop_delay(dep)))
+        # Abgefahrene Verbindungen interessieren nicht mehr, verspätete bleiben bis zur echten Abfahrt
+        if eff < now - dt.timedelta(minutes=2) or t0 > now + dt.timedelta(minutes=TRANSIT_HORIZON):
+            continue
+        out.append(legs)
+    return out
+
+
+def parse_transit_route(data, now, boards):
+    """Status einer Strecke: Ausfall (stationboard) schlägt Verspätung >= 10 min (connections) schlägt ok."""
+    conns = transit_legs(data, now)
+    worst = None
+    lines = {}
+    for legs in conns:
+        for s in legs:
+            j, dep, arr = s["journey"], s.get("departure") or {}, s.get("arrival") or {}
+            t = _ts(dep.get("departure"))
+            if t is None:
+                continue
+            ln, seg = _line(j), f"{_sname(dep)}–{_sname(arr)}"
+            key = (_sid(dep), str(j.get("category") or ""), str(j.get("number") or ""), _sid(arr))
+            if key not in lines or t > lines[key][0]:
+                lines[key] = (t, ln, seg, str(j.get("to") or ""))
+            d = max(_stop_delay(dep), _stop_delay(arr))
+            if d >= 10 and (worst is None or d > worst["delay"]):
+                worst = {"st": "delay", "delay": d, "line": ln, "seg": seg, "dep": _zh_hm(t)}
+
+    # Ausfälle ab demselben Bahnhof Richtung Umsteige-/Zielhalt, geplant zwischen jetzt und der letzten
+    # passenden Abfahrt unserer Verbindungen. Jede Linie zählt, die dort hält: fällt z.B. die R 62 ganz aus
+    # (Bahnersatz) oder die IC 61 (Verbindung weicht auf IC 81 aus), fehlt sie in /connections.
+    # Fernzüge führen im stationboard nur Hauptorte in der passList; bei gleicher Linie mit gleichem
+    # Endziel wie unser Zug gilt der Ausfall darum auch ohne unseren Halt in der passList.
+    canc = {}
+    for (sid, cat, num, to_id), (t_last, ln, seg, jto) in lines.items():
+        for e in (boards.get(sid) or []):
+            if not e.get("cancelled"):
+                continue
+            te = _ts((e.get("stop") or {}).get("departure"))
+            if te is None or te < now - dt.timedelta(minutes=2) or te > t_last + dt.timedelta(minutes=5):
+                continue
+            stops = {_sid(p) for p in (e.get("passList") or [])} - {""}
+            same = (str(e.get("category") or "") == cat and str(e.get("number") or "") == num
+                    and jto and str(e.get("to") or "") == jto)
+            if not (to_id in stops or same):
+                continue  # Gegenrichtung oder anderer Ast
+            eln = _line(e) or ln
+            canc.setdefault((te, sid, eln), (te, eln, seg))
+    if canc:
+        te, ln, seg = min(canc.values())
+        return {"st": "cancel", "line": ln, "seg": seg, "dep": _zh_hm(te), "n": len(canc)}
+    return worst or {"st": "ok"}
+
+
+def _transit_board(sid):
+    data = get(TRANSIT_URL, params={"id": sid, "showCancelled": 1, "limit": 60}).json()
+    board = data.get("stationboard") if isinstance(data, dict) else None
+    if not isinstance(board, list):
+        raise ValueError("ungültiges transport.opendata.ch-Stationboard")
+    return board
+
+
+def parse_transit(now, prev=None):
+    """Prüft alle Strecken Münsingen <-> Skigebiet in Fahrtrichtung der Tageszeit.
+
+    Fällt eine einzelne Strecke aus, bleibt ihr letzter Stand (gleiche Richtung, < 60 min) stehen."""
+    way = transit_window(now) or "hin"
+
+    def conn(dest):
+        a, b = (TRANSIT_HOME, dest) if way == "hin" else (dest, TRANSIT_HOME)
+        data = get(TRANSIT_CONN_URL, params={"from": a, "to": b, "limit": 5}).json()
+        # Keine Verbindung in den nächsten 90 min ist kein "alles ok" (z.B. Totalsperre) -> Fehler
+        if not transit_legs(data, now):
+            raise ValueError("keine Verbindung im Prüfzeitraum")
+        return data
+
+    # Nacheinander: parallele /connections-Abfragen beantwortet die API mit 429 (Too Many Requests)
+    conns = {}
+    for k, dest in TRANSIT_ROUTES.items():
+        try:
+            conns[k] = conn(dest)
+        except Exception as e:
+            log("transit route fail", k, repr(e))
+    if not conns:
+        raise ValueError("keine ÖV-Verbindung abrufbar")
+
+    sids = {_sid(s.get("departure")) for d in conns.values() for legs in transit_legs(d, now) for s in legs} - {""}
+    boards = {}
+    for sid in sorted(sids):  # ebenfalls nacheinander (429)
+        try:
+            boards[sid] = _transit_board(sid)
+        except Exception as e:
+            log("transit board fail", sid, repr(e))
+
+    routes = {k: parse_transit_route(d, now, boards) for k, d in conns.items()}
+    prev = prev or {}
+    if prev.get("dir") == way and fresh(prev.get("ts"), now, minutes=60):
+        for k, r in (prev.get("routes") or {}).items():
+            if k in TRANSIT_ROUTES and k not in routes and isinstance(r, dict):
+                routes[k] = r
+    log("transit", way, len(sids), "boards", routes)
+    # ts bleibt der echte Abrufzeitpunkt; übernommene Altstände sind höchstens 60 min alt
+    return {"active": True, "dir": way, "ts": now.isoformat(timespec="seconds"), "routes": routes,
+            "ok": len(conns) == len(TRANSIT_ROUTES) and len(boards) == len(sids)}
+
+
+# ---------------- Offizielle Wetterwarnungen (MeteoSwiss via MeteoAlarm CAP JSON) ----------------
+def _point_in_poly(lon, lat, poly):
+    """Strahltest (Ray-Casting) für (lon, lat) in Polygon [(lon, lat), ...]."""
+    inside = False
+    n = len(poly)
+    if n < 3:
+        return False
+    x0, y0 = poly[-1]
+    for x1, y1 in poly:
+        if (y1 > lat) != (y0 > lat) and lon < (x0 - x1) * (lat - y1) / (y0 - y1 + 1e-15) + x1:
+            inside = not inside
+        x0, y0 = x1, y1
+    return inside
+
+
+def _cap_poly(s):
+    """Parst ein CAP-Polygon ('lat,lon lat,lon ...') als Liste von (lon, lat)."""
+    pts = []
+    for tok in str(s or "").split():
+        parts = tok.split(",")
+        if len(parts) == 2:
+            try:
+                pts.append((float(parts[1]), float(parts[0])))
+            except ValueError:
+                pass
+    return pts
+
+
+def _cap_param(info, name):
+    for p in info.get("parameter") or []:
+        if p.get("valueName") == name:
+            return str(p.get("value") or "")
+    return ""
+
+
+def warnings_due(prev, now):
+    return not prev or not fresh(prev.get("ts"), now, minutes=30)
+
+
+def parse_warnings(data, now):
+    """Filtert aktive MeteoSwiss-Wetterwarnungen (Stufe >= 2, ohne Lawinen) auf unsere 4 Skigebiete."""
+    items = data.get("warnings") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("ungültiger MeteoAlarm-Feed")
+    areas = {k: [] for k in CENTERS}
+    seen = {k: {} for k in CENTERS}
+    horizon = now + dt.timedelta(hours=24)
+
+    for entry in items:
+        al = entry.get("alert") or {}
+        if al.get("status") != "Actual" or al.get("msgType") == "Cancel":
+            continue
+        infos = al.get("info") or []
+        if not infos:
+            continue
+        info = (
+            next((x for x in infos if str(x.get("language") or "").lower().startswith("de")), None)
+            or next((x for x in infos if str(x.get("language") or "").lower().startswith("en")), None)
+            or infos[0]
+        )
+        exp = _ts(info.get("expires"))
+        ons = _ts(info.get("onset")) or _ts(info.get("effective")) or _ts(al.get("sent"))
+        if exp is None or exp <= now or (ons is not None and ons > horizon):
+            continue
+
+        lvl_s = _cap_param(info, "awareness_level").split(";")[0].strip()
+        typ_s = _cap_param(info, "awareness_type").split(";")[0].strip()
+        try:
+            lvl = int(lvl_s)
+        except ValueError:
+            continue
+        if lvl < 2 or typ_s == "9":  # Lawinen kommen präziser direkt vom SLF-Bulletin
+            continue
+        kind = WARN_TYPES.get(typ_s, "weather")
+        head = (info.get("headline") or info.get("event") or "").strip()
+        if not head:
+            continue
+
+        polys = []
+        for ar in info.get("area") or []:
+            ceil_raw = ar.get("ceiling")
+            try:
+                ceil = float(ceil_raw) if ceil_raw is not None and ceil_raw != "" else None
+            except (TypeError, ValueError):
+                ceil = None
+            if ceil is not None and math.isfinite(ceil) and 0 < ceil < WARN_MIN_CEIL:
+                continue
+            raw_polys = ar.get("polygon") or []
+            if isinstance(raw_polys, str):
+                raw_polys = [raw_polys]
+            for ps in raw_polys:
+                poly = _cap_poly(ps)
+                if len(poly) >= 3:
+                    polys.append(poly)
+        if not polys:
+            continue
+
+        ons_iso = ons.isoformat(timespec="seconds") if ons else None
+        exp_iso = exp.isoformat(timespec="seconds")
+        for ak, (lon, lat) in CENTERS.items():
+            if any(_point_in_poly(lon, lat, poly) for poly in polys):
+                sig = (kind, lvl, head)
+                existing = seen[ak].get(sig)
+                if existing is not None:
+                    if ons and (existing["from"] is None or (_ts(existing["from"]) and ons < _ts(existing["from"]))):
+                        existing["from"] = ons_iso
+                    if _ts(existing["to"]) and exp > _ts(existing["to"]):
+                        existing["to"] = exp_iso
+                    continue
+                rec = {
+                    "lvl": lvl,
+                    "t": kind,
+                    "h": head,
+                    "from": ons_iso,
+                    "to": exp_iso,
+                }
+                seen[ak][sig] = rec
+                areas[ak].append(rec)
+
+    for ak in areas:
+        areas[ak].sort(key=lambda w: (-w["lvl"], w["t"]))
+    out = {k: v for k, v in areas.items() if v}
+    log("warnings", {k: [(w["lvl"], w["t"]) for w in v] for k, v in out.items()})
+    return {"ts": now.isoformat(timespec="seconds"), "areas": out}
 
 
 def _wgs_to_lv95(lon, lat):
@@ -711,76 +1180,345 @@ def _wgs_to_lv95(lon, lat):
     return e, n
 
 
-def _png_chunk(tag, data):
-    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+def _contour_rings(pad, pw, ph, cells, t):
+    """Marching Squares: geschlossene Konturringe um alle Gitterpunkte >= t.
+
+    pad ist ein mit 0 umrandetes Gitter (pw x ph), Punkt (i, j) liegt bei (i - 0.5, j - 0.5) km im Ausschnitt
+    (x nach Osten, y nach Süden). Ringe laufen so, dass das Innere rechts liegt: Aussenringe haben dadurch
+    positive, Löcher negative Fläche. Sattelzellen entscheidet der Mittelwert der vier Ecken.
+    """
+    nxt, pts = {}, {}
+
+    def edge(i0, j0, i1, j1, v0, v1, eid):
+        if eid not in pts:
+            f = (t - v0) / (v1 - v0)
+            pts[eid] = (i0 - 0.5 + (i1 - i0) * f, j0 - 0.5 + (j1 - j0) * f)
+        return eid
+
+    for i, j, mn, mx in cells:
+        if mx < t or mn >= t:
+            continue
+        o = j * pw + i
+        a, b, c, d = pad[o], pad[o + 1], pad[o + pw + 1], pad[o + pw]
+        ins = (a >= t, b >= t, c >= t, d >= t)
+        # Kanten im Uhrzeigersinn (y nach unten): oben a->b, rechts b->c, unten c->d, links d->a
+        cand = (
+            (ins[0], ins[1], lambda: edge(i, j, i + 1, j, a, b, o * 2)),
+            (ins[1], ins[2], lambda: edge(i + 1, j, i + 1, j + 1, b, c, (o + 1) * 2 + 1)),
+            (ins[2], ins[3], lambda: edge(i, j + 1, i + 1, j + 1, d, c, (o + pw) * 2)),
+            (ins[3], ins[0], lambda: edge(i, j, i, j + 1, a, d, o * 2 + 1)),
+        )
+        cross = [(p, mk()) for p, q, mk in cand if p != q]  # p True: Kante verlässt das Innere
+        n = len(cross)
+        joined = n == 4 and (a + b + c + d) / 4.0 >= t
+        for k, (out, eid) in enumerate(cross):
+            if out:
+                # Ausgang -> Eingang: getrennte Sattel isolieren die inneren Ecken, verbundene die äusseren
+                nxt[eid] = cross[(k + 1) % n][1] if joined else cross[(k - 1) % n][1]
+    rings = []
+    while nxt:
+        start, eid = next(iter(nxt.items()))
+        ring = [pts[start]]
+        del nxt[start]
+        while eid != start:
+            ring.append(pts[eid])
+            eid = nxt.pop(eid)
+        rings.append(ring)
+    return rings
 
 
-def _encode_png_indexed(w, h, idx_bytes):
-    """Schreibt ein kompaktes indiziertes RGBA-PNG (Pure Stdlib, ohne Pillow)."""
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0)
-    plte = b"".join(bytes(c[:3]) for c in RADAR_PAL)
-    trns = bytes(c[3] for c in RADAR_PAL)
-    raw = bytearray()
+def _ring_area(r):
+    return sum(r[k - 1][0] * r[k][1] - r[k][0] * r[k - 1][1] for k in range(len(r))) / 2.0
+
+
+def _simplify_ring(r, tol=RADAR_SIMPLIFY):
+    """Douglas-Peucker auf einem geschlossenen Ring (Anker: erster Punkt und der am weitesten entfernte)."""
+    n = len(r)
+    if n < 6:
+        return r
+    x0, y0 = r[0]
+    far = max(range(n), key=lambda k: (r[k][0] - x0) ** 2 + (r[k][1] - y0) ** 2)
+    keep = {0, far}
+    stack = [(0, far), (far, n)]
+    tol2 = tol * tol
+    while stack:
+        s, e = stack.pop()
+        if e - s < 2:
+            continue
+        (ax, ay), (bx, by) = r[s], r[e % n]
+        dx, dy = bx - ax, by - ay
+        ll = dx * dx + dy * dy or 1e-12
+        best, bk = -1.0, -1
+        for k in range(s + 1, e):
+            px, py = r[k]
+            cr = (px - ax) * dy - (py - ay) * dx
+            d2 = cr * cr / ll
+            if d2 > best:
+                best, bk = d2, k
+        if best > tol2:
+            keep.add(bk)
+            stack += [(s, bk), (bk, e)]
+    return [r[k] for k in sorted(keep)]
+
+
+def _in_ring(x, y, r):
+    inside = False
+    for k in range(len(r)):
+        (x1, y1), (x2, y2) = r[k - 1], r[k]
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _encode_ring(r):
+    """Ring -> flache Ganzzahlen in 0.1 km: erster Punkt absolut, danach Differenzen (ohne Schlusspunkt)."""
+    out, px, py = [], 0, 0
+    for x, y in r:
+        qx, qy = int(round(x * 10)), int(round(y * 10))
+        if out and qx == px and qy == py:
+            continue
+        out += [qx - px, qy - py]
+        px, py = qx, qy
+    return out if len(out) >= 6 else None
+
+
+def _decode_ring(e):
+    pts, x, y = [], 0, 0
+    for i in range(0, len(e), 2):
+        x, y = x + e[i], y + e[i + 1]
+        pts.append((x, y))
+    return pts
+
+
+def _encoded_area(e):
+    return _ring_area(_decode_ring(e))
+
+
+def _reverse_encoded(e):
+    """Kodierten Ring (siehe _encode_ring) in umgekehrter Richtung, mit exakt denselben Punkten."""
+    pts = _decode_ring(e)[::-1]
+    out, px, py = [], 0, 0
+    for x, y in pts:
+        out += [x - px, y - py]
+        px, py = x, y
+    return out
+
+
+def _radar_contours(vals, w, h):
+    """Exakte Konturen je MeteoSwiss-Schwelle samt Zuordnung der Löcher, unabhängig von der späteren Vereinfachung.
+
+    Ergebnis: (levels, bands) oder None wenn trocken. levels[k] = [(ring, fläche), ...] für Schwelle k.
+    bands[k] = (aussen, löcher) für Klasse k+1 = Fläche >= Schwelle k ohne Fläche >= Schwelle k+1; Einträge sind
+    (stufe, index) in levels, Ringe der Stufe k+1 gehören umgekehrt dazu. löcher = [((stufe, index), aussen_index)].
+    Löcher werden auf den exakten Ringen zugeordnet, weil die Konturen mehrerer Klassen an steilen Kanten nur Meter
+    auseinanderliegen.
+    """
+    # Minimal tiefere Schwelle (RADAR_EPS), damit Werte auf der Schwelle einen kleinen, aber echten Ring bekommen.
+    # Auch die Zellauswahl braucht sie, sonst fehlen Zellen knapp darunter (z. B. 0.19999999) und Ringe bleiben offen.
+    eps = RADAR_EPS
+    pw, ph = w + 2, h + 2
+    pad = [0.0] * (pw * ph)
     for y in range(h):
-        raw.append(0)
-        raw.extend(idx_bytes[y * w:(y + 1) * w])
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", ihdr)
-        + _png_chunk(b"PLTE", plte)
-        + _png_chunk(b"tRNS", trns)
-        + _png_chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-        + _png_chunk(b"IEND", b"")
-    )
+        row = vals[y * w:(y + 1) * w]
+        o = (y + 1) * pw + 1
+        pad[o:o + w] = [v if math.isfinite(v) else 0.0 for v in row]
+    cells = []
+    for j in range(ph - 1):
+        o = j * pw
+        for i in range(pw - 1):
+            a, b, c, d = pad[o + i], pad[o + i + 1], pad[o + pw + i + 1], pad[o + pw + i]
+            mx = max(a, b, c, d)
+            if mx >= RADAR_THRESH[0] - eps:
+                cells.append((i, j, min(a, b, c, d), mx))
+    if not cells:
+        return None
+    levels = []
+    for t in RADAR_THRESH:
+        lv = []
+        for r in _contour_rings(pad, pw, ph, cells, t - eps):
+            a = _ring_area(r) if len(r) >= 3 else 0.0
+            if a:
+                lv.append((r, a))
+        levels.append(lv)
+    bands, cell = [], 8.0  # km je Feld des groben Suchgitters
+    for k in range(len(levels)):
+        members = [(k, i) for i in range(len(levels[k]))] + [(k + 1, i) for i in range(len(levels[k + 1]) if k + 1 < len(levels) else 0)]
+        outers, holes = [], []
+        for ref in members:
+            a = levels[ref[0]][ref[1]][1] * (1 if ref[0] == k else -1)
+            (outers if a > 0 else holes).append((abs(a), ref))
+        outers.sort()
+        grid = {}
+        for n, (_, (lv, i)) in enumerate(outers):
+            r = levels[lv][i][0]
+            xs, ys = [p[0] for p in r], [p[1] for p in r]
+            for gy in range(int(min(ys) // cell), int(max(ys) // cell) + 1):
+                for gx in range(int(min(xs) // cell), int(max(xs) // cell) + 1):
+                    grid.setdefault((gx, gy), []).append(n)
+        pairs = []
+        for _, ref in holes:
+            x, y = levels[ref[0]][ref[1]][0][0]
+            for n in grid.get((int(x // cell), int(y // cell)), ()):  # kleinste umschliessende Aussenfläche zuerst
+                lv, i = outers[n][1]
+                if _in_ring(x, y, levels[lv][i][0]):
+                    pairs.append((ref, n))
+                    break
+        bands.append(([ref for _, ref in outers], pairs))
+    return levels, bands
 
 
-def _radar_bin(v, snow=False):
-    if not (v >= RADAR_THRESH[0]):
-        return 0
-    if snow:
-        for idx, th in enumerate(SNOW_THRESH[1:], 9):
-            if v < th:
-                return idx
-        return 12
-    for idx, th in enumerate(RADAR_THRESH[1:], 1):
-        if v < th:
-            return idx
-    return len(RADAR_THRESH)
+def _radar_bands(contours, tol=RADAR_SIMPLIFY):
+    """Klassenflächen aus _radar_contours, vereinfacht mit tol (km).
+
+    Jede Kontur wird genau einmal vereinfacht und kodiert: als Rand der Klasse darüber und umgekehrt als Loch der
+    Klasse darunter ist sie so dieselbe Linie. Weil benachbarte Konturen einzeln vereinfacht werden, können sie
+    sich um höchstens etwa tol schneiden; grössere Spalten oder Überlappungen gibt es nicht.
+    """
+    if not contours:
+        return []
+    levels, bands = contours
+    enc = []
+    for lv in levels:
+        row = []
+        for r, a in lv:
+            e = _encode_ring(_simplify_ring(r, tol))
+            if not (e and _encoded_area(e) * a > 0):
+                # Zu klein für 0.1 km: Regenflächen bleiben als kleine Raute sichtbar (Gewitterkerne!), trockene Löcher
+                # und gerundete Splitter mit Richtungswechsel fallen weg
+                e = _radar_dot(r) if a > 0 else None
+            row.append(e)
+        enc.append(row)
+    ring = lambda k, ref: enc[ref[0]][ref[1]] if ref[0] == k else (enc[ref[0]][ref[1]] and _reverse_encoded(enc[ref[0]][ref[1]]))
+    out = []
+    for k, (outers, pairs) in enumerate(bands):
+        polys = [[ring(k, ref)] for ref in outers]
+        for ref, n in pairs:
+            if polys[n][0]:
+                e = ring(k, ref)
+                if e:
+                    polys[n].append(e)
+        polys = [p for p in polys if p[0]]
+        if polys:
+            out.append([k + 1] + polys)
+    return out
+
+
+def _radar_dot(r, d=0.3):
+    """Kleinste sichtbare Fläche um einen zu kleinen Ring: Raute mit 0.6 km Durchmesser, Aussenring-Richtung."""
+    cx, cy = sum(p[0] for p in r) / len(r), sum(p[1] for p in r) / len(r)
+    return _encode_ring([(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)])
+
+
+def radar_shapes(vals, w, h, tol=RADAR_SIMPLIFY):
+    """Zeichnet das Gitter (w x h, Zeile 0 = Norden, mm/h) als Flächen je MeteoSwiss-Klasse nach.
+
+    Ergebnis: [[klasse, polygon, ...], ...] mit polygon = [aussenring, loch, ...] (siehe _encode_ring).
+    Die Klassen überlappen sich nicht: Klasse k ist die Fläche >= THRESH[k-1] ohne die Fläche >= THRESH[k].
+    """
+    return _radar_bands(_radar_contours(vals, w, h), tol)
+
+
+def _radar_coarse(vals, w, h, f):
+    """Gitter auf f x f km zusammengefasst (Maximum je Block, ungültige Werte gelten als trocken)."""
+    if f == 1:
+        return vals, w, h
+    w2, h2 = -(-w // f), -(-h // f)
+    out = [0.0] * (w2 * h2)
+    for y in range(h):
+        o, r = (y // f) * w2, y * w
+        for x in range(w):
+            v = vals[r + x]
+            if math.isfinite(v) and v > out[o + x // f]:
+                out[o + x // f] = v
+    return out, w2, h2
+
+
+def _radar_crossings(vals, w, h):
+    """Anzahl Konturschnitte zwischen Nachbarzellen über alle Klassen (Mass für Grösse und Rechenzeit)."""
+    b = [bisect.bisect_right(RADAR_THRESH, v) if math.isfinite(v) else 0 for v in vals]
+    n = 0
+    for y in range(h):
+        r = y * w
+        n += sum(abs(b[r + x] - b[r + x + 1]) for x in range(w - 1))
+        if y < h - 1:
+            n += sum(abs(b[r + x] - b[r + w + x]) for x in range(w))
+    return n
+
+
+def radar_frame_shapes(vals, w, h):
+    """radar_shapes mit höchstens RADAR_MAX_BYTES: erst fein, dann stärker vereinfacht, dann auf gröberem Raster."""
+    size = lambda v: len(json.dumps(v, separators=(",", ":")))
+    for f in RADAR_GRIDS:
+        g, gw, gh = _radar_coarse(vals, w, h, f)
+        if f < RADAR_GRIDS[-1] and _radar_crossings(g, gw, gh) > RADAR_MAX_CROSSINGS:
+            continue
+        c = _radar_contours(g, gw, gh)
+        if c and f > 1:  # Koordinaten in km: Zellmitte X+0.5 des groben Rasters liegt bei f*(X+0.5)
+            c = ([[([(x * f, y * f) for x, y in r], a * f * f) for r, a in lv] for lv in c[0]], c[1])
+        for k in (1, 2, 3.3):  # nur vereinfachen, nie Flecken weglassen: kleine starke Zellen sind die wichtigsten
+            v = _radar_bands(c, k * RADAR_SIMPLIFY * f)
+            if size(v) <= RADAR_MAX_BYTES:
+                return v
+    log("radar frame über RADAR_MAX_BYTES auch auf", RADAR_GRIDS[-1], "km")
+    return []
+
+
+def radar_fallback(prev_rad):
+    """Letzter Radarstand bei Fehler (ok: False), nur Frames im aktuellen Format (frühere Versionen hatten PNGs)."""
+    keep = [f for f in (prev_rad.get("frames") or []) if isinstance(f, dict) and "t" in f and valid_shapes(f.get("v"))]
+    return {**prev_rad, "frames": keep, "ok": False} if keep else None
+
+
+def valid_shapes(v):
+    """Prüft das Flächenformat aus radar_shapes (für wiederverwendete Frames aus prev.json)."""
+    if not isinstance(v, list):
+        return False
+    for cls in v:
+        if not (isinstance(cls, list) and len(cls) >= 2 and type(cls[0]) is int and 1 <= cls[0] <= len(RADAR_THRESH)):
+            return False
+        for poly in cls[1:]:
+            if not (isinstance(poly, list) and poly):
+                return False
+            for ring in poly:
+                if not (isinstance(ring, list) and len(ring) >= 6 and len(ring) % 2 == 0 and all(type(n) is int for n in ring)):
+                    return False
+    return True
 
 
 def _extract_rzc_grid(h5_bytes):
-    """Entpackt das 710x640 float64-Niederschlagsgitter (mm/h) aus einer MeteoSwiss-rzc-HDF5-Datei."""
+    """Entpackt das 710x640 float64-Niederschlagsgitter (mm/h) begrenzt aus einer MeteoSwiss-rzc-HDF5-Datei."""
     w, h, _, _ = RADAR_CCS4
     need = w * h * 8
-    for i in range(len(h5_bytes) - 2):
-        if h5_bytes[i] == 0x78 and h5_bytes[i + 1] in (0x01, 0x5E, 0x9C, 0xDA):
-            try:
-                raw = zlib.decompress(h5_bytes[i:])
-            except zlib.error:
-                continue
-            if len(raw) == need:
-                return struct.unpack(f">{w * h}d", raw)
+    mv = memoryview(h5_bytes)
+    pos, tries, limit = 0, 0, len(h5_bytes) - 2
+    while pos < limit and tries < 64:
+        i = h5_bytes.find(b"\x78", pos, limit)
+        if i < 0:
+            break
+        pos = i + 1
+        b1 = h5_bytes[i + 1]
+        if b1 not in (0x01, 0x5E, 0x9C, 0xDA) or ((0x78 << 8) + b1) % 31 != 0:
+            continue
+        tries += 1
+        try:
+            dec = zlib.decompressobj()
+            raw = dec.decompress(mv[i:], need + 1)
+        except zlib.error:
+            continue
+        if len(raw) == need and dec.eof:
+            return struct.unpack(f">{w * h}d", raw)
     raise ValueError("kein 710x640 MeteoSwiss-Radargitter in HDF5 gefunden")
 
 
 def decode_rzc_frame(h5_bytes, ts):
-    """Rendert einen 1-km-MeteoSwiss-Radarframe (LV95-Ausschnitt Schweiz) als kompaktes PNG + Kennzahlen."""
+    """Zeichnet einen 1-km-MeteoSwiss-Radarframe (LV95-Ausschnitt Schweiz) als Klassenflächen nach + Werte je Gebiet."""
     vals = _extract_rzc_grid(h5_bytes)
     gw, _, e0, n1 = RADAR_CCS4
     c0, r0, cw, ch = RADAR_CROP
-    buf = bytearray(cw * ch)
-    mx = 0.0
-    wet = 0
+    crop = []
     for y in range(ch):
         src_off = (r0 + y) * gw + c0
-        dst_off = y * cw
-        for x in range(cw):
-            v = vals[src_off + x]
-            if v >= RADAR_THRESH[0]:
-                buf[dst_off + x] = _radar_bin(v)
-                wet += 1
-                if v > mx:
-                    mx = v
+        crop += vals[src_off:src_off + cw]
     at = {}
     for k, (lon, lat) in CENTERS.items():
         e, n = _wgs_to_lv95(lon, lat)
@@ -795,30 +1533,19 @@ def decode_rzc_frame(h5_bytes, ts):
                     c = rc + dx
                     if 0 <= c < gw:
                         v = vals[base + c]
-                        if v > best:
+                        if math.isfinite(v) and v > best:
                             best = v
         at[k] = round(best, 1)
-    img = "data:image/png;base64," + base64.b64encode(_encode_png_indexed(cw, ch, buf)).decode("ascii") if wet else ""
-    return {
-        "t": int(ts),
-        "fc": False,
-        "img": img,
-        "max": round(mx, 1),
-        "cov": round(wet / (cw * ch) * 100.0, 1),
-        "at": at,
-    }
+    return {"t": int(ts), "fc": False, "v": radar_frame_shapes(crop, cw, ch), "at": at}
 
 
 def build_forecast_radar_frame(ts, wet_pts, temps):
-    """Rendert einen stündlichen MeteoSwiss-Prognoseframe (Regen vs. Schnee) auf das 360x230 LV95-Gitter."""
+    """Zeichnet einen stündlichen MeteoSwiss-Prognoseframe auf das 360x230 LV95-Gitter (Schnee nur je Gebiet)."""
     _, _, cw, ch = RADAR_CROP
     grid_v = [0.0] * (cw * ch)
     grid_s = bytearray(cw * ch)
-    mx = 0.0
     for key, x, y, v in wet_pts:
         is_snow = 1 if (temps.get(key) is not None and temps[key] <= 1.0) else 0
-        if v > mx:
-            mx = v
         for dx, dy, wt in RADAR_DISK:
             nx, ny = x + dx, y + dy
             if 0 <= nx < cw and 0 <= ny < ch:
@@ -827,12 +1554,6 @@ def build_forecast_radar_frame(ts, wet_pts, temps):
                 if val > grid_v[off]:
                     grid_v[off] = val
                     grid_s[off] = is_snow
-    buf = bytearray(cw * ch)
-    wet = 0
-    for i, val in enumerate(grid_v):
-        if val >= RADAR_THRESH[0]:
-            buf[i] = _radar_bin(val, snow=bool(grid_s[i]))
-            wet += 1
     at, at_s = {}, {}
     for k, (lon, lat) in CENTERS.items():
         e, n = _wgs_to_lv95(lon, lat)
@@ -851,29 +1572,21 @@ def build_forecast_radar_frame(ts, wet_pts, temps):
                             best = val
                             sn = bool(grid_s[row_off + nx])
         at[k] = round(best, 1)
-        if best >= RADAR_THRESH[0] and sn:
+        if best >= RADAR_THRESH[0] - RADAR_EPS and sn:
             at_s[k] = 1
-    img = "data:image/png;base64," + base64.b64encode(_encode_png_indexed(cw, ch, buf)).decode("ascii") if wet else ""
-    out = {
-        "t": int(ts),
-        "fc": True,
-        "img": img,
-        "max": round(mx, 1),
-        "cov": round(wet / (cw * ch) * 100.0, 1),
-        "at": at,
-    }
+    out = {"t": int(ts), "fc": True, "v": radar_frame_shapes(grid_v, cw, ch), "at": at}
     if at_s:
         out["sn"] = at_s
     return out
 
 
-def parse_radar_forecast(run, start_utc, hours_ahead=15):
-    """Erstellt stündliche Niederschlags-Prognoseframes (+1..+15 h) aus MeteoSwiss rre150h0 + tre200h0."""
+def parse_radar_forecast(run, start_utc, hours_ahead=12):
+    """Erstellt stündliche Niederschlags-Prognoseframes (+1..+12 h) aus MeteoSwiss rre150h0 + tre200h0."""
     meta = {}
     for line in get(RADAR_META_POINTS).text.splitlines()[1:]:
         f = line.split(";")
         if len(f) >= 12 and f[10] and f[11]:
-            e, n = float(f[10]), float(f[11])
+            e, n = _parse_finite(f[10]), _parse_finite(f[11])
             if 2475000 <= e <= 2845000 and 1065000 <= n <= 1305000:
                 meta[(f[0].encode(), f[1].encode())] = (
                     int(round((e - 2480000) / 1000.0)),
@@ -884,16 +1597,33 @@ def parse_radar_forecast(run, start_utc, hours_ahead=15):
     base_h = start_utc.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
     slots = [base_h + dt.timedelta(hours=h) for h in range(hours_ahead)]
     want = {s.strftime("%Y%m%d%H%M").encode(): int(s.timestamp()) for s in slots}
+    max_want = max(want)
     by_ts = {int(s.timestamp()): [] for s in slots}
     need_temp = set()
-    with requests.get(ms_url(run, "rre150h0"), headers=UA, timeout=60, stream=True) as r:
+    with SESSION.get(ms_url(run, "rre150h0"), timeout=60, stream=True) as r:
         r.raise_for_status()
-        for line in r.iter_lines(chunk_size=1 << 20):
+        _check_https(r)
+        lines = r.iter_lines(chunk_size=1 << 20)
+        next(lines, None)
+        by_time, first, seen_b = None, None, 0
+        for line in lines:
+            seen_b += len(line) + 1
+            if seen_b > MAX_CSV_BYTES:
+                raise ValueError("rre150h0 stream too large")
             f = line.split(b";")
-            if len(f) == 4 and f[2] in want and f[3] and f[3] != b"0.0":
+            if len(f) != 4:
+                continue
+            if by_time is None:
+                if first is None:
+                    first = f[0]
+                else:
+                    by_time = f[0] != first
+            if by_time and f[2] > max_want:
+                break
+            if f[2] in want and f[3] and f[3] != b"0.0":
                 xy = meta.get((f[0], f[1]))
                 if xy is not None:
-                    v = float(f[3])
+                    v = _parse_finite(f[3])
                     if v >= RADAR_THRESH[0]:
                         ts = want[f[2]]
                         key = (ts, f[0], f[1])
@@ -901,14 +1631,30 @@ def parse_radar_forecast(run, start_utc, hours_ahead=15):
                         need_temp.add(key)
     temps = {}
     if need_temp:
-        with requests.get(ms_url(run, "tre200h0"), headers=UA, timeout=60, stream=True) as r:
+        with SESSION.get(ms_url(run, "tre200h0"), timeout=60, stream=True) as r:
             r.raise_for_status()
-            for line in r.iter_lines(chunk_size=1 << 20):
+            _check_https(r)
+            lines = r.iter_lines(chunk_size=1 << 20)
+            next(lines, None)
+            by_time, first, seen_b = None, None, 0
+            for line in lines:
+                seen_b += len(line) + 1
+                if seen_b > MAX_CSV_BYTES:
+                    raise ValueError("tre200h0 stream too large")
                 f = line.split(b";")
-                if len(f) == 4 and f[2] in want and f[3]:
+                if len(f) != 4:
+                    continue
+                if by_time is None:
+                    if first is None:
+                        first = f[0]
+                    else:
+                        by_time = f[0] != first
+                if by_time and f[2] > max_want:
+                    break
+                if f[2] in want and f[3]:
                     key = (want[f[2]], f[0], f[1])
                     if key in need_temp:
-                        temps[key] = float(f[3])
+                        temps[key] = _parse_finite(f[3])
     frames = [build_forecast_radar_frame(int(s.timestamp()), by_ts[int(s.timestamp())], temps) for s in slots]
     log("radar forecast frames", len(frames), "wet_pts", len(need_temp))
     return frames
@@ -938,7 +1684,7 @@ def parse_radar(now, prev_frames=None):
         for name, asset in (r.get("assets") or {}).items():
             ts = _rzc_ts(name)
             href = asset.get("href")
-            if ts and href:
+            if ts and _valid_geo_href(href):
                 cand.append((ts, href))
     if not cand:
         raise ValueError("keine MeteoSwiss-Radar-Dateien gefunden")
@@ -948,7 +1694,15 @@ def parse_radar(now, prev_frames=None):
     pick = [x for x in cand if x[0] >= latest_ts - 7200 and x[0] % 600 == 0]
     if len(pick) < 2:
         pick = cand[-13:]
-    cached = {f["t"]: f for f in (prev_frames or []) if isinstance(f, dict) and not f.get("fc") and "t" in f and "img" in f and "at" in f}
+    cached = {
+        f["t"]: f
+        for f in (prev_frames or [])
+        if isinstance(f, dict)
+        and not f.get("fc")
+        and "t" in f
+        and "at" in f
+        and valid_shapes(f.get("v"))
+    }
 
     def fetch_one(item):
         ts, href = item
@@ -959,7 +1713,7 @@ def parse_radar(now, prev_frames=None):
     with cf.ThreadPoolExecutor(6) as ex:
         frames = list(ex.map(fetch_one, pick[-13:]))
     log("radar meteoswiss 1km frames", len(frames), "reused", sum(1 for ts, _ in pick[-13:] if ts in cached))
-    return {"src": "MeteoSwiss", "res": "1 km", "bbox": [2480000, 1070000, 2840000, 1300000], "frames": frames}
+    return {"src": "MeteoSwiss", "frames": frames}
 
 
 # ---------------- MeteoSwiss ----------------
@@ -972,7 +1726,7 @@ def ms_latest_run(now):
     def ok(url):
         for i in range(2):
             try:
-                return requests.head(url, headers=UA, timeout=20).status_code == 200
+                return SESSION.head(url, timeout=20).status_code == 200
             except requests.RequestException as e:
                 log("retry head", url, e)
                 if i == 0:
@@ -1013,8 +1767,11 @@ def _multi_range(sess, url, ranges):
     for i in range(0, len(ranges), 150):
         ch = ranges[i:i + 150]
         r = sess.get(url, headers={**UA, "Range": "bytes=" + ",".join(f"{a}-{b}" for a, b in ch)}, timeout=60)
+        _check_https(r)
         if r.status_code != 206:
             raise RuntimeError(f"range status {r.status_code}")
+        if len(r.content) > MAX_HTTP_BYTES:
+            raise ValueError("range response too large")
         if len(ch) == 1:
             out.append((ch[0][0], r.content))
             continue
@@ -1036,9 +1793,9 @@ def _first_row(buf):
 def ms_rows_range(p, run, targets, hours):
     """Extrahiert nur die benötigten Byte-Bereiche aus der ~33 MB CSV (~80x weniger Traffic)."""
     url = ms_url(run, p)
-    sess = requests.Session()
-    size = int(sess.head(url, headers=UA, timeout=20).headers["content-length"])
-    n, W, MAXW = 400, 100, 6000
+    sess = SESSION
+    size = int(sess.head(url, timeout=20).headers["content-length"])
+    n, W, MAXW = 150, 100, 6000
     P = [(o, k) for o, x in _multi_range(sess, url, [(size * i // n, size * i // n + W) for i in range(n)]) if (k := _first_row(x))]
     order = next((nm for nm, f in _MS_ORD.items() if all(f(*P[i][1]) <= f(*P[i + 1][1]) for i in range(len(P) - 1))), None)
     if not order:
@@ -1065,7 +1822,7 @@ def ms_rows_range(p, run, targets, hours):
             if len(x) == 4 and x[0].isdigit() and x[1].isdigit() and x[2].isdigit() and x[3].strip():
                 t_id, pid, h = int(x[1]), int(x[0]), int(x[2])
                 if (t_id, pid) in targets and lo_h <= h <= hi_h:
-                    out[(pid, str(h))] = float(x[3])
+                    out[(pid, str(h))] = _parse_finite(x[3])
     return out
 
 
@@ -1075,14 +1832,18 @@ def ms_rows(p, run, pids, lo, hi, targets=None):
     for i in range(3):
         out = {}
         try:
-            with requests.get(ms_url(run, p), headers=UA, timeout=60, stream=True) as r:
+            with SESSION.get(ms_url(run, p), timeout=60, stream=True) as r:
                 r.raise_for_status()
+                _check_https(r)
                 lines = r.iter_lines(chunk_size=1 << 20)
                 head = next(lines).decode("latin-1").split(";")
                 ip, idt, iv = head.index("point_id"), head.index("Date"), len(head) - 1
                 ipt = head.index("point_type_id") if "point_type_id" in head else None
-                by_time, first = None, None
+                by_time, first, seen_b = None, None, 0
                 for line in lines:
+                    seen_b += len(line) + 1
+                    if seen_b > MAX_CSV_BYTES:
+                        raise ValueError(f"{p} stream too large")
                     f = line.split(b";")
                     if len(f) <= iv:
                         continue
@@ -1098,7 +1859,7 @@ def ms_rows(p, run, pids, lo, hi, targets=None):
                         pid = int(f[ip])
                         if targets is not None and ipt is not None and (int(f[ipt]), pid) not in targets:
                             continue
-                        out[(pid, d.decode())] = float(f[iv])
+                        out[(pid, d.decode())] = _parse_finite(f[iv])
             return out
         except Exception as e:
             log("retry", p, e)
@@ -1114,20 +1875,34 @@ def _fetch_ms_param(p, run, targets, pids, keys, hours):
         return ms_rows(p, run, pids, keys[0], keys[-1], targets=targets)
 
 
+def lift_gusts(vals, t0, dates):
+    """Stärkste Böe je Tag während der Liftzeit 08–17 Uhr. vals[i] gilt für die Stunde vor t0 + i h."""
+    by_day = {}
+    for i, v in enumerate(vals):
+        start = (t0 + dt.timedelta(hours=i - 1)).astimezone(ZURICH)
+        if 8 <= start.hour <= 16 and v is not None:
+            by_day.setdefault(start.strftime("%Y-%m-%d"), []).append(v)
+    # Mindestens 5 der 9 Stunden, sonst ist das Maximum nicht aussagekräftig
+    return [int(round(max(by_day[d]))) if len(by_day.get(d, [])) >= 5 else None for d in dates]
+
+
 def parse_meteoswiss(now):
     """Stündliche (48 h) und tägliche (7 Tage) MeteoSwiss-Lokalprognose an den Punkten in MS_POINTS."""
     run = ms_latest_run(now)
     day0 = now.astimezone(ZURICH).replace(hour=0, minute=0, second=0, microsecond=0)
     t0 = day0.astimezone(dt.timezone.utc) + dt.timedelta(hours=1)
     keys = [(t0 + dt.timedelta(hours=i)).strftime("%Y%m%d%H%M") for i in range(MS_HOURS)]
-    hours = [int(k) for k in keys]
+    gkeys = [(t0 + dt.timedelta(hours=i)).strftime("%Y%m%d%H%M") for i in range(MS_DAYS * 24)]  # Böen für alle 7 Tage
     dkeys = [(day0 + dt.timedelta(days=i)).strftime("%Y%m%d0000") for i in range(MS_DAYS)]
     dates = [(day0 + dt.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(MS_DAYS)]
     pids = {pid for pid, _, _, _ in MS_POINTS.values()}
     targets = {(pt, pid) for pid, pt, _, _ in MS_POINTS.values()}
     st = {k: {"name": n, "elev": e} for k, (_, _, n, e) in MS_POINTS.items()}
     with cf.ThreadPoolExecutor(len(MS_HOURLY) + len(MS_DAILY)) as ex:
-        f_hr = {f: ex.submit(_fetch_ms_param, p, run, targets, pids, keys, hours) for f, p in MS_HOURLY.items()}
+        f_hr = {}
+        for f, p in MS_HOURLY.items():
+            kk = gkeys if f == "g" else keys
+            f_hr[f] = ex.submit(_fetch_ms_param, p, run, targets, pids, kk, [int(k) for k in kk])
         f_dy = {f: ex.submit(ms_rows, p, run, pids, dkeys[0], dkeys[-1], targets) for f, p in MS_DAILY.items()}
         got = {f: fut.result() for f, fut in f_hr.items()}
         got_d = {}
@@ -1137,19 +1912,32 @@ def parse_meteoswiss(now):
             except Exception as e:
                 log("meteoswiss daily fail", f, e)
                 got_d[f] = {}
+    def _r1(x):
+        if x is None:
+            return None
+        v = round(x, 1)
+        return 0 if v == 0.0 else v
+
     for f in MS_HOURLY:
         for k, (pid, _, _, _) in MS_POINTS.items():
             v = [got[f].get((pid, d)) for d in keys]
-            st[k][f] = [None if x is None else round(x, 1) if f in ("t", "r") else int(round(x)) for x in v]
+            if f == "r":
+                st[k][f] = [_r1(x) for x in v]
+            elif f == "t":
+                st[k][f] = [None if x is None else round(x, 1) for x in v]
+            else:
+                st[k][f] = [None if x is None else int(round(x)) for x in v]
     if any(got_d.values()):
         for k, (pid, _, _, _) in MS_POINTS.items():
+            gd = lift_gusts([got["g"].get((pid, d)) for d in gkeys], t0, dates)
             st[k]["dy"] = [
                 {
                     "d": dates[j],
                     "c": None if got_d["c"].get((pid, dk)) is None else int(round(got_d["c"][(pid, dk)])),
                     "mn": None if got_d["mn"].get((pid, dk)) is None else round(got_d["mn"][(pid, dk)], 1),
                     "mx": None if got_d["mx"].get((pid, dk)) is None else round(got_d["mx"][(pid, dk)], 1),
-                    "r": None if got_d["r"].get((pid, dk)) is None else round(got_d["r"][(pid, dk)], 1),
+                    "r": _r1(got_d["r"].get((pid, dk))),
+                    "g": gd[j],
                 }
                 for j, dk in enumerate(dkeys)
             ]
@@ -1160,6 +1948,65 @@ def parse_meteoswiss(now):
         raise ValueError("keine MeteoSwiss-Werte")
     log("meteoswiss run", run, "from", t0.isoformat())
     return {"src": "MeteoSwiss", "run": run, "t0": t0.strftime("%Y-%m-%dT%H:%M:%SZ"), "st": st}
+
+
+def parse_smn_temp(text):
+    """Letzter gültiger 10-min-Wert (tre200s0, UTC) aus einer MeteoSwiss-OGD-SMN-Datei *_t_now.csv."""
+    lines = [l for l in text.splitlines() if l.strip()]
+    if len(lines) < 2:
+        raise ValueError("leere SMN-Datei")
+    head = lines[0].split(";")
+    try:
+        it, iv = head.index("reference_timestamp"), head.index("tre200s0")
+    except ValueError:
+        raise ValueError("SMN-Spalten fehlen")
+    for line in reversed(lines[1:]):
+        f = line.split(";")
+        if len(f) <= max(it, iv) or not f[iv].strip():
+            continue
+        try:
+            t = _parse_finite(f[iv])
+            ts = dt.datetime.strptime(f[it].strip(), "%d.%m.%Y %H:%M").replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        return ts.strftime("%Y-%m-%dT%H:%M:%SZ"), t
+    raise ValueError("kein gültiger SMN-Temperaturwert")
+
+
+def build_wx_obs(slf, smn, now, prev_obs=None):
+    """Messwert je Prognosepunkt (auf die Punkthöhe umgerechnet); veraltete oder unplausible Werte fallen weg.
+    Fehlt ein Messwert (z. B. Abruf gescheitert), gilt der letzte aus prev_obs weiter, solange er < 3 h alt ist."""
+    lists = [x for x in (slf.get("snow"), slf.get("wind")) if isinstance(x, list)]
+    st = {s.get("code"): s for x in lists for s in x if isinstance(s, dict)}
+    out = {}
+    for pt, src in WX_OBS.items():
+        if src[0] == "smn":
+            ts, t = smn.get(src[1]) or (None, None)
+            name, elev = src[2], src[3]
+        else:
+            s = st.get(src[1]) or {}
+            ts, t, name, elev = s.get("time"), _finite(s.get("ta")), s.get("name"), _finite(s.get("elev"))
+        o = _obs(pt, t, ts, name, elev, now)
+        if not o and isinstance(prev_obs, dict) and isinstance(prev_obs.get(pt), dict):
+            p = prev_obs[pt]
+            # Schon höhenkorrigiert: für die Prüfung auf die Stationshöhe zurückrechnen
+            t0, e0 = _finite(p.get("t")), _finite(p.get("e"))
+            if t0 is not None and e0 is not None:
+                o = _obs(pt, t0 - (e0 - MS_POINTS[pt][3]) * LAPSE, p.get("ts"), p.get("n"), e0, now)
+        if o:
+            out[pt] = o
+    return out
+
+
+def _obs(pt, t, ts, name, elev, now):
+    when = _ts(ts)
+    if t is None or elev is None or not isinstance(name, str) or not name or when is None or when.tzinfo is None:
+        return None
+    if not -50 <= t <= 40 or now - when > OBS_MAX_AGE or when - now > dt.timedelta(minutes=15):
+        return None
+    if abs(elev - MS_POINTS[pt][3]) > 200:  # grössere Höhenunterschiede rechnet die Standardatmosphäre nicht sicher um
+        return None
+    return {"t": round(t + (elev - MS_POINTS[pt][3]) * LAPSE, 1), "ts": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "n": name, "e": round(elev)}
 
 
 def keep_complete(new, prev, keys, now):
@@ -1182,6 +2029,9 @@ def _payload(d):
     """Inhalt ohne reine Abrufzeiten (die allein lösen keinen Deploy aus)."""
     p = {k: v for k, v in d.items() if k != "fetched"}
     p["lifts"] = {k: v for k, v in (d.get("lifts") or {}).items() if k not in ("ts", "ad_ts")}
+    for sec in ("transit", "warnings"):
+        if isinstance(p.get(sec), dict):
+            p[sec] = {k: v for k, v in p[sec].items() if k != "ts"}
     return p
 
 
@@ -1190,7 +2040,8 @@ def main():
     if PREV and os.path.exists(PREV):
         try:
             with open(PREV, encoding="utf-8") as f:
-                prev = json.load(f)
+                loaded = json.load(f)
+                prev = loaded if isinstance(loaded, dict) else {}
         except Exception:
             prev = {}
     now = dt.datetime.now(dt.timezone.utc)
@@ -1204,7 +2055,7 @@ def main():
     except Exception as e:
         log("RESORT FAIL", repr(e))
         old = prev.get("lifts") or {}
-        out["lifts"] = {**old, "areas": dict(old.get("areas") or {}), "ok": False}  # Kopie: prev bleibt zum Vergleich unverändert
+        out["lifts"] = {**old, "areas": {k: dict(v) for k, v in (old.get("areas") or {}).items() if isinstance(v, dict)}, "ok": False}  # tiefe Bereichs-Kopie: prev bleibt zum Vergleich unverändert
 
     try:
         out["lifts"].setdefault("areas", {})["ad"] = parse_adelboden(get(AD_URL).text)
@@ -1215,7 +2066,7 @@ def main():
         log("ADELBODEN FAIL", repr(e))
         prev_ad = (prev.get("lifts") or {}).get("areas", {}).get("ad")
         if prev_ad:
-            out["lifts"].setdefault("areas", {})["ad"] = prev_ad
+            out["lifts"].setdefault("areas", {})["ad"] = dict(prev_ad)
         out["lifts"]["ad_ok"] = False
         if (prev.get("lifts") or {}).get("ad_ts"):
             out["lifts"]["ad_ts"] = prev["lifts"]["ad_ts"]
@@ -1260,21 +2111,24 @@ def main():
             # Abgelaufene Stufe (z. B. nach Saisonende) nicht weiter anzeigen
             out["lifts"]["areas"][k]["aval"] = None if _ts(av.get("end")) and not fresh(av["end"], now, hours=12) else lvl
 
-    # Adelboden: Schneehöhe (Berg) aus höchster SLF-Station (z. B. Engstligenalp) ergänzen
+    # Adelboden: Schneehöhe (Berg) bevorzugt aus Engstligenalp (ADE2), sonst höchster SLF-Station ergänzen
     ad_area = (out["lifts"].get("areas") or {}).get("ad")
     if ad_area and ad_area.get("snow") is None:
         ad_snow = [s for s in (out["slf"].get("snow") or []) if s.get("area") == "ad" and s.get("hs") is not None]
-        if ad_snow:
-            ad_area["snow"] = ad_snow[0]["hs"]
-            if ad_area.get("newsnow") is None and ad_snow[0].get("hn") is not None:
-                ad_area["newsnow"] = round(ad_snow[0]["hn"])
+        pick = next((s for s in ad_snow if s.get("code") == "ADE2"), ad_snow[0] if ad_snow else None)
+        if pick:
+            ad_area["snow"] = pick["hs"]
+            if ad_area.get("newsnow") is None and pick.get("hn") is not None:
+                ad_area["newsnow"] = round(pick["hn"])
 
     # MeteoSwiss-Prognosen ändern sich stündlich kaum: 3 Stunden lang wiederverwenden (spart ~3x Requests).
     pw = prev.get("weather") or {}
     try:
         run = dt.datetime.strptime(pw.get("run", ""), "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc)
         t0 = dt.datetime.fromisoformat(pw["t0"].replace("Z", "+00:00"))
-        has_new = all("d" in x and "p" in x and "dy" in x for x in (pw.get("st") or {}).values())
+        pst = pw.get("st") or {}
+        # Neu holen, sobald sich die Punkte oder Felder geändert haben
+        has_new = set(pst) == set(MS_POINTS) and all("d" in x and "p" in x and x.get("dy") and "g" in x["dy"][0] for x in pst.values())
         reuse = pw.get("src") == "MeteoSwiss" and has_new and now - run < dt.timedelta(minutes=185) and now - t0 < dt.timedelta(hours=23)
     except Exception:
         reuse = False
@@ -1289,19 +2143,36 @@ def main():
             log("WEATHER FAIL", repr(e))
             out["weather"] = {**(pw if pw.get("src") == "MeteoSwiss" else {}), "ok": False}
 
+    # Gemessene Temperaturen für "Jetzt" (jeder Lauf; SLF-Werte kommen aus dem SLF-Abruf oben)
+    smn = {}
+    for code in sorted({s[1] for s in WX_OBS.values() if s[0] == "smn"}):
+        try:
+            smn[code] = parse_smn_temp(get(SMN_T_URL.format(s=code.lower())).text)
+        except Exception as e:
+            log("SMN FAIL", code, repr(e))
+    try:
+        out["weather"]["obs"] = build_wx_obs(out.get("slf") or {}, smn, now, pw.get("obs"))
+    except Exception as e:
+        log("OBS FAIL", repr(e))
+        out["weather"]["obs"] = {}
+
     # Niederschlagsradar (offizielles 1-km-MeteoSwiss-Radar PRECIP -2h + Prognose +12h)
     prev_rad = prev.get("radar") or {}
     try:
         rad = parse_radar(now, prev_frames=prev_rad.get("frames") if prev_rad.get("src") == "MeteoSwiss" else None)
         ms_run = (out.get("weather") or {}).get("run")
         live_last = rad["frames"][-1]["t"]
-        prev_fc = [f for f in (prev_rad.get("frames") or []) if f.get("fc") and f["t"] > live_last]
+        prev_fc = [
+            f for f in (prev_rad.get("frames") or [])
+            if isinstance(f, dict) and f.get("fc") and f.get("t", 0) > live_last
+            and valid_shapes(f.get("v"))
+        ]
         if ms_run and prev_rad.get("fc_run") == ms_run and len(prev_fc) >= 8:
             fc_frames = prev_fc
             rad["fc_run"] = ms_run
         elif ms_run:
             try:
-                fc_all = parse_radar_forecast(ms_run, now, hours_ahead=15)
+                fc_all = parse_radar_forecast(ms_run, now, hours_ahead=12)
                 fc_frames = [f for f in fc_all if f["t"] > live_last]
                 rad["fc_run"] = ms_run
             except Exception as e:
@@ -1316,8 +2187,43 @@ def main():
         out["radar"] = rad
     except Exception as e:
         log("RADAR FAIL", repr(e))
-        if prev_rad.get("frames"):
-            out["radar"] = {**prev_rad, "ok": False}
+        fallback = radar_fallback(prev_rad)
+        if fallback:
+            out["radar"] = fallback
+
+    # ÖV-Störungswarnung Münsingen <-> Skigebiet: morgens Hinfahrt, abends Rückfahrt
+    pt = prev.get("transit") or {}
+    if transit_window(now):
+        try:
+            out["transit"] = parse_transit(now, pt)
+        except Exception as e:
+            log("TRANSIT FAIL", repr(e))
+            if pt.get("routes") and pt.get("dir") == transit_window(now) and fresh(pt.get("ts"), now, minutes=60):
+                out["transit"] = {**pt, "ok": False}
+            else:
+                out["transit"] = {"active": True, "ok": False, "routes": {}}
+    else:
+        out["transit"] = {"active": False, "ok": True}
+
+    # Offizielle Wetterwarnungen (MeteoSwiss via MeteoAlarm, alle 30 min)
+    pwarn = prev.get("warnings") or {}
+    if not warnings_due(pwarn, now):
+        out["warnings"] = pwarn
+    else:
+        try:
+            out["warnings"] = parse_warnings(get(WARNINGS_URL).json(), now)
+            out["warnings"]["ok"] = True
+        except Exception as e:
+            log("WARNINGS FAIL", repr(e))
+            out["warnings"] = {**(pwarn if isinstance(pwarn.get("areas"), dict) else {"areas": {}}), "ok": False}
+
+    total_lifts = sum(
+        len(g.get("items") or [])
+        for a in (out.get("lifts", {}).get("areas") or {}).values()
+        for g in (a.get("groups") or [])
+    )
+    if not prev and total_lifts == 0:
+        raise RuntimeError("Initialer Lauf ohne Anlagedaten — Abbruch")
 
     # Deploy überspringen, wenn sich nichts geändert hat und der letzte Stand <30 min alt ist.
     changed = True
@@ -1330,9 +2236,20 @@ def main():
         except Exception:
             pass
 
-    os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    out_dir = os.path.dirname(OUT) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=out_dir, prefix=".data.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, OUT)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
     log("wrote", OUT, os.path.getsize(OUT), "bytes")
 
     if os.environ.get("GITHUB_OUTPUT"):
