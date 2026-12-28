@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#162233">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-SC0/1TgZf4QHbgbkiXiCnvJV9U6JNIUrjoKsUiHkHHk='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://vectortiles.geo.admin.ch https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-SteBlJaqN/MgzJwUPkI510GN2nxR6HbHsxcmkb3Eevw=' 'sha256-MqN5IxtjuX1huwsFXgoUcIqM89v30thPVjynwNN2FAU='; worker-src 'self'; child-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.roundshot.com https://*.feratel.com; connect-src 'self' https://vectortiles.geo.admin.ch https://www.jungfrau.ch https://*.roundshot.com https://*.feratel.com; font-src 'self'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CoreLifts">
@@ -67,7 +67,8 @@ svg{flex:none}
 #app{position:fixed;inset:0;overflow:hidden;background:var(--sky,#162233)}
 main{position:absolute;inset:0;z-index:1}
 .view{position:absolute;inset:0}
-.view[hidden]{display:none}
+.view[hidden]:not(.out){display:none}
+.view.out{pointer-events:none}
 .mk{flex:none;display:inline-grid;place-items:center;width:14px;height:14px;border-radius:7px;color:#fff;font-size:9px;font-weight:700;line-height:1}
 .mk.o{background:#15803d}.mk.p{background:#b45309}.mk.c{background:#5f6873}
 </style>
@@ -90,14 +91,14 @@ main{position:absolute;inset:0;z-index:1}
 /* ---------- Map ---------- */
 #stage{position:absolute;inset:0;background:transparent;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;overflow:hidden}
 #stage.drag{cursor:grabbing}
-#world{position:absolute;left:0;top:0;width:2400px;height:1600px;transform-origin:0 0;transition:opacity .18s ease;--k:1}
+#world{position:absolute;left:0;top:0;width:2400px;height:1600px;transform-origin:0 0;--k:1}
 #world.moving{will-change:transform}
-#world.anim{transition:transform .28s var(--ease),opacity .18s ease}
-#world.fade{opacity:0}
+#world.anim{transition:transform .28s var(--ease)}
 #base,#base-n{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:0}
 #base{transition:opacity .25s ease}
 #base-n{transition:opacity 1.2s ease}
 @media (max-width:899px){#base,#base-n{-webkit-mask-image:linear-gradient(to bottom,#000 90%,transparent);mask-image:linear-gradient(to bottom,#000 90%,transparent)}}
+#vmap.swap #base,#vmap.swap #base-n{transition:none}
 #base.ok{opacity:1}
 #base-n.ok{opacity:var(--night,0)}
 #map-wx{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:4}
@@ -125,10 +126,9 @@ main{position:absolute;inset:0;z-index:1}
 #ov .hit{stroke:transparent;stroke-width:calc(22px * var(--k));pointer-events:stroke;cursor:pointer}
 /* labels: wrapper cancels map scale so text keeps a fixed size */
 /* Eigene Ebene ohne Skalierung: Beschriftungen bleiben bei jedem Zoom gestochen scharf */
-#labs{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;transition:opacity .18s ease}
-#labs.fade{opacity:0}
+#labs{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
 #labs.still *{transition:none!important}
-#labs.anim{transition:transform .28s var(--ease),opacity .18s ease}
+#labs.anim{transition:transform .28s var(--ease)}
 .lb{position:absolute;left:0;top:0;width:0;height:0;transition:none}
 #labs.anim>.lb{transition:transform .28s var(--ease)}
 .lb>button{position:absolute;left:0;top:0;transform:translate(-50%,-50%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility 0s .18s;display:flex;align-items:center;white-space:nowrap;color:var(--ink)}
@@ -194,7 +194,14 @@ main{position:absolute;inset:0;z-index:1}
 #chip2{height:27px;gap:6px}
 #chip2 .warn{font-weight:600;color:#FDE68A}
 #chip3{height:26px;gap:6px}
-#chip-bob{height:27px;gap:6px}
+#tr{max-width:100%;pointer-events:auto}
+#tr[hidden]{display:none}
+.trc{display:flex;align-items:center;gap:10px;min-height:46px;padding-left:11px;border-radius:10px;background:#FDE68A;color:#3B2503;box-shadow:0 4px 14px rgba(0,0,0,.26)}
+.trc.cancel{background:#FCA5A5;color:#3F0A0A}
+.trc>svg{flex:none}
+.trc>span{min-width:0;font-size:12px;line-height:1.3}
+.trc b{display:block;font-size:14px;font-weight:700}
+.trc button{width:44px;height:44px;flex:none;display:grid;place-items:center}
 #chip4{height:26px;gap:6px;font-weight:600;color:#FDE68A}
 #ctrls{position:absolute;right:calc(var(--side) + var(--sr));bottom:calc(100px + var(--sb));display:flex;flex-direction:column;gap:8px;transition:bottom .26s var(--ease);z-index:6}
 #ctrls.gone{opacity:0;visibility:hidden}
@@ -290,7 +297,7 @@ details.sec[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 
 /* ---------- Top bar, nav, picker ---------- */
 #band{position:absolute;left:0;right:0;top:0;height:calc(74px + var(--st));background:linear-gradient(180deg,rgba(12,18,30,.56) 0%,rgba(12,18,30,.22) 70%,transparent 100%);pointer-events:none;z-index:19;display:none}
-[data-tab=cams] #band{display:block}
+[data-tab=cams] #band{display:block;animation:uiin .3s ease}
 #top{position:absolute;left:calc(16px + var(--sl));right:calc(16px + var(--sr));top:calc(12px + var(--st));display:flex;gap:8px;align-items:center;z-index:20;pointer-events:none}
 #top>*{pointer-events:auto}
 #pick{flex:1;min-width:0;height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;background:rgba(15,23,42,.38);border:1px solid rgba(255,255,255,.24);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);text-align:left;color:#fff;transition:background .25s ease}
@@ -684,12 +691,12 @@ function hideSplash(){const s=document.getElementById("splash");if(!s||s.classNa
  </div>
  <canvas id="map-wx" aria-hidden="true"></canvas>
  <div id="chips">
+  <div id="tr" role="status" hidden></div>
   <button type="button" id="chip1" class="chip" aria-haspopup="dialog"></button>
   <div id="chip2" class="chip"></div>
   <div id="chip3" class="chip" hidden></div>
   <button type="button" id="chip-closed" class="chip act hi" hidden></button>
   <button type="button" id="chip-warn" class="chip act warn" hidden></button>
-  <div id="chip-bob" class="chip warn" hidden></div>
   <div id="chip4" class="chip" hidden></div>
  </div>
  <div id="ctrls">
@@ -1280,9 +1287,10 @@ function transitAlert(k,T,nowMs=Date.now()){
  let hit=null;
  for(const rk of rks){
   const r=T.routes?.[rk];if(!r||r.st==="ok")continue;
-  const trip=way==="hin"?`Münsingen → ${TRANSIT_N[rk]}`:`${TRANSIT_N[rk]} → Münsingen`,leg=[r.line,r.seg].filter(Boolean).join(" "),at=r.dep?` (${r.dep})`:"";
-  if(r.st==="cancel")return{kind:"cancel",short:`${r.line||"Zug"}: Ausfall${at}`,text:`${trip}: ${leg||"Zug"} fällt aus${r.dep?` (${r.dep} Uhr)`:""}.`};
-  if(r.st==="delay"&&r.delay>=10&&(!hit||r.delay>hit.delay))hit={kind:"delay",delay:r.delay,short:`${r.line||"Zug"}: +${r.delay} min`,text:`${trip}: ${leg||"Zug"} +${r.delay} min Verspätung${r.dep?` (${r.dep} Uhr)`:""}.`};
+  const ends=way==="hin"?["Münsingen",TRANSIT_N[rk]]:[TRANSIT_N[rk],"Münsingen"],[from,to]=r.seg?.includes("–")?r.seg.split("–"):ends;
+  const veh=/^(B|BUS|NFB|EV)\b/i.test(r.line||"")?"Bus":"Zug",x={from,to,sub:`${r.dep?`${r.dep} `:""}ab ${from} nach ${to}`};
+  if(r.st==="cancel")return{kind:"cancel",title:`${veh} fällt aus`,...x};
+  if(r.st==="delay"&&r.delay>=10&&(!hit||r.delay>hit.delay))hit={kind:"delay",delay:r.delay,title:`${veh} ${r.delay} min verspätet`,...x};
  }
  return hit;
 }
@@ -1511,6 +1519,7 @@ function seasonTxt(s){
  if(s0&&today<s0)return{html:`Ab <b>${esc(a)}</b> · bis ${esc(b)}`,plain:`Ab ${a} bis ${b}`};
  return{html:`Saison <b>${esc(a)}–${esc(b)}</b>`,plain:`Saison ${a}–${b}`};
 }
+let trMin=null;
 function chips(){
  const c=counts(cur),a=areaD();
  const p=c.km?`<span><b>${esc(c.km[0])}</b>/${esc(c.km[1])} km Pisten</span>`:c.pl.length?`<span><b>${c.pl.filter(x=>x.s==="o").length}/${c.pl.length}</b> Pisten</span>`:"";
@@ -1535,10 +1544,17 @@ function chips(){
   cW.hidden=false;cW.className=`chip act ${wf.today.lvl>=2?"hi":"warn"}`;
   cW.innerHTML=`${ico(WIND_P,13)}<span>${wf.today.lvl>=2?"Hohes Windrisiko":"Windrisiko"} · Böen ${wf.today.g} km/h</span>`;
  }else{cW.hidden=true;cW.innerHTML=""}
- const cBob=$("chip-bob");
- cBob.hidden=!tr;cBob.className=`chip ${tr?.kind==="cancel"?"hi":"warn"}`;
- cBob.innerHTML=tr?`${ico(TRAIN_P,13)}<span>${esc(tr.short)}</span>`:"";
- const hasAlert=!cCl.hidden||!cW.hidden||!cBob.hidden;
+ // ÖV-Störung: ✕ verkleinert zum Chip, eine neue Störung klappt wieder auf. Nur bei Änderung neu zeichnen (Fokus, Screenreader)
+ const tb=$("tr"),tKey=tr?`${tr.kind}|${tr.sub}`:"",tMin=tKey===trMin,tSig=tr?`${tKey}|${tr.title}|${tMin}`:"";
+ tb.hidden=!tr;
+ if(tb.dataset.sig!==tSig){
+  tb.dataset.sig=tSig;
+  tb.innerHTML=!tr?"":tMin?`<button type="button" class="chip act ${tr.kind==="cancel"?"hi":"warn"}">${ico(TRAIN_P,13)}<span>${esc(tr.title)} · ab ${esc(tr.from)}</span></button>`
+   :`<div class="trc ${tr.kind}">${ico(tr.kind==="cancel"?TRAIN_P+'<path d="M3 3l18 18"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',20,2)}<span><b>${esc(tr.title)}</b>${esc(tr.sub)}</span><button type="button" aria-label="Meldung verkleinern">${ico('<path d="M6 6l12 12M18 6L6 18"/>',16,2)}</button></div>`;
+  const bt=tb.querySelector("button");
+  if(bt)bt.onclick=()=>{trMin=tMin?null:tKey;chips();tb.querySelector("button")?.focus({preventScroll:true})};
+ }
+ const hasAlert=!cCl.hidden||!cW.hidden||!tb.hidden;
  const sn=seasonTxt(a.season),c3=$("chip3");
  if(sn&&!hasAlert){c3.hidden=false;c3.innerHTML=`${ico('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',13)}<span>${sn.html}</span>`}
  else{c3.hidden=true;c3.innerHTML=""}
@@ -1556,9 +1572,48 @@ $("pick").onclick=()=>app.classList.contains("pk")?closePicker():openPicker();
 $("scrim").onclick=closePicker;
 $("menu").addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;closePicker();if(b.dataset.a!==cur){manual=true;ls("jf-area",b.dataset.a);switchArea(b.dataset.a)}});
 $("wxb").onclick=()=>setTab("weather");
-function switchArea(a){
- world.classList.add("fade");labs.classList.add("fade");
- setTimeout(()=>{setArea(a);world.classList.remove("fade");labs.classList.remove("fade")},180);
+// Gebiet wechseln: Auf der Karte bleibt das alte Bild stehen, bis das neue bereit ist, dann blenden beide ineinander.
+// Listen (Wetter, Webcams) blenden kurz aus und wieder ein. Weitere Wahl während des Wechsels: danach die letzte
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const anim=(el,kf,duration,delay=0,easing="ease")=>el.animate(kf,{duration,delay,easing,fill:"backwards"});
+let areaTo="",areaBusy=false;
+async function switchArea(a){
+ areaTo=a;if(areaBusy)return;
+ if(REDUCED_MOTION.matches){setArea(a);return}
+ areaBusy=true;
+ try{await(tab==="map"?swapMap():swapList())}finally{areaBusy=false}
+ if(areaTo!==cur)switchArea(areaTo);
+}
+const decoded=(imgs,max)=>Promise.race([Promise.allSettled(imgs.filter(i=>i.getAttribute("src")).map(i=>i.decode())),pause(max)]);
+async function swapMap(){
+ const vm=$("vmap"),chips=$("chips"),old=stage.cloneNode(true),oldChips=chips.cloneNode(true),imgs=[...old.querySelectorAll("img")];
+ imgs.forEach(i=>i.decoding="sync");old.inert=oldChips.inert=true;
+ await decoded(imgs,300);
+ // Die Kopien stehen hinter den Originalen, darum findet $() weiterhin die Originale
+ stage.after(old);chips.after(oldChips);vm.classList.add("swap");
+ try{
+  stage.style.opacity=chips.style.opacity="0";
+  setArea(areaTo);
+  for(const id of ["rname","wxb"])anim($(id),{opacity:[0,1]},300);
+  for(const t=performance.now();vm.classList.contains("loading")&&performance.now()-t<1000;)await pause(20);
+  await decoded([base,baseN],300);
+  stage.style.opacity=chips.style.opacity="";
+  // Zuerst gehen Linien und Namen, dann wechseln die Berge, zuletzt kommen die neuen Linien und Namen
+  for(const el of [old.querySelector("#ov"),old.querySelector("#labs"),oldChips])anim(el,{opacity:[1,0]},160).effect.updateTiming({fill:"both"});
+  anim(old,{opacity:[1,0]},420,60,"ease-in-out").effect.updateTiming({fill:"both"});
+  anim(stage,{opacity:[0,1]},280);
+  for(const el of [ov,labs,chips])anim(el,{opacity:[0,1]},280,200);
+  await pause(490);
+ }finally{
+  old.remove();oldChips.remove();vm.classList.remove("swap");stage.style.opacity=chips.style.opacity="";
+ }
+}
+async function swapList(){
+ const el=$(tab==="weather"?"wxw":"clist"),out=[el,$("rname")].map(x=>x.animate({opacity:0},{duration:120,easing:"ease",fill:"forwards"}));
+ await pause(120);
+ setArea(areaTo);out.forEach(x=>x.cancel());
+ anim($("rname"),{opacity:[0,1]},300);
+ anim(el,{opacity:[0,1],transform:["translateY(8px)","none"]},DUR_IN,0,`cubic-bezier(${EASE_IN})`);
 }
 function setArea(a){
  started=true;cur=a;sel=null;snSel="";sheetMode=null;shRect=null;wxSt=null;stopRadar();rad.t=0;rad.res="";rad.snSel=null;sheet.classList.remove("open");$("ctrls").style.bottom="";$("ctrls").classList.remove("gone");tip.textContent="";
@@ -1566,14 +1621,30 @@ function setArea(a){
  const f=fit();setT(f.s,f.tx,f.ty,false);settle();
  renderAll();
 }
+// Seite wechseln: die alte gleitet kurz weg, die neue kommt aus der Richtung ihres Tabs; die Gebietswahl passt ihre Breite an
+const VIEWS={map:"vmap",weather:"vwx",cams:"vcam"};
+let tabAn=[],tabOut=null,tabT=0;
+function slideOutEnd(){clearTimeout(tabT);tabOut?.classList.remove("out");tabOut=null}
+function slideTab(from,to,w0){
+ slideOutEnd();tabAn.forEach(a=>a.cancel());tabAn=[];
+ if(from===to||REDUCED_MOTION.matches)return;
+ const old=$(VIEWS[from]),pick=$("pick"),x=TABS.indexOf(to)>TABS.indexOf(from)?24:-24,w1=pick.offsetWidth,easing=`cubic-bezier(${EASE_IN})`;
+ tabOut=old;old.classList.add("out");tabT=setTimeout(slideOutEnd,160);
+ tabAn=[old.animate({opacity:[1,0],transform:["none",`translateX(${-x}px)`]},{duration:160,easing:"ease"}),
+  $(VIEWS[to]).animate({opacity:[0,1],transform:[`translateX(${x}px)`,"none"]},{duration:DUR_IN,easing})];
+ if(w0!==w1)tabAn.push(pick.animate({flex:["none","none"],maxWidth:["none","none"],width:[w0+"px",w1+"px"]},{duration:DUR_IN,easing}));
+ if(to==="map")tabAn.push($("wxb").animate({opacity:[0,1]},{duration:DUR_IN,easing:"ease"}));
+}
 function setTab(t){
+ const from=tab,w0=$("pick").offsetWidth;
  tab=t;closePicker();app.dataset.tab=t;
- $("vmap").hidden=t!=="map";$("vwx").hidden=t!=="weather";$("vcam").hidden=t!=="cams";
+ for(const k in VIEWS)$(VIEWS[k]).hidden=k!==t;
  nav.style.setProperty("--ti",TABS.indexOf(t));
  document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===t?"page":"false"));
  if(t!=="weather"){stopRadar();rad.t=0}
  if(t==="weather")weather();else applyAtmo();
  if(t==="cams")cams();if(t==="map")requestAnimationFrame(placeLabels);
+ slideTab(from,t,w0);
 }
 // Leiste: Die Markierung folgt dem Finger, beim Loslassen öffnet der nächste Tab
 const TABS=["map","weather","cams"],navSnap=(i,v)=>Math.min(2,Math.max(0,Math.round(i+v*120)));
@@ -2000,7 +2071,7 @@ const RAD_COL=["#9E849A","#2A00FA","#2A933B","#49FF36","#FCFF2D","#FACA1E","#F87
 const RAD_BRK=[.2,1,2,4,6,10,20,40,60];
 // Ausschnitte: ganze Schweiz und die eigenen Gebiete; unter RAD_FAR liegen die Gebiete zu dicht für ihre Namen
 const RAD_VIEW=[[5.956,45.818],[10.492,47.808]],RAD_HOME=[[7.51,46.463],[8.055,46.65]],RAD_FAR=7.9;
-const rad={timer:null,idx:0,nowIdx:0,t:0,playing:false,full:false,el:null,map:null,ml:null,boot:null,fit:false,geo:new WeakMap(),marks:[],mode:"rain",res:"",snSel:null,snMk:null,snT:"",snErr:false,from:null,snap:null,want:0,raf:0,glide:0};
+const rad={timer:null,idx:0,nowIdx:0,t:0,playing:false,full:false,el:null,map:null,ml:null,boot:null,fit:false,geo:new WeakMap(),marks:[],mode:"rain",res:"",snSel:null,snHov:null,snMk:null,snT:"",snErr:false,from:null,snap:null,want:0,raf:0,glide:0};
 // Schneehöhenkarte (SLF-Modell über MeteoSchweiz): Klassen ab 5/20/50/… cm in snow.json, 9 = weisse Inseln unter 5 cm
 const SN_BRK=[5,20,50,80,120,200,300,400],SN_COL=["#CDFFCD","#99F0B2","#53BD9F","#3296B4","#0570B0","#05508C","#610333","#4D000F"];
 const snTxt=k=>k>=1&&k<SN_BRK.length?`${SN_BRK[k-1]} bis ${SN_BRK[k]} cm`:k===SN_BRK.length?`mehr als ${SN_BRK[k-1]} cm`:`unter ${SN_BRK[0]} cm`;
@@ -2077,6 +2148,7 @@ function radBoot(){
   rad.ml=ml;rad.map=m;rad.fit=!rad.el.clientWidth||!rad.el.clientHeight; // im unsichtbaren Tab erzeugt: Ausschnitt später neu setzen
   m.on("zoom",radSync);
   m.on("click",radTap);
+  if(matchMedia("(hover:hover) and (pointer:fine)").matches){m.on("mousemove",radHover);m.on("mouseout",()=>radHover(null))}
   m.once("load",()=>res(m));
  })).catch(()=>{rad.boot=null;rad.map=null;if(rad.el)rad.el.innerHTML='<p class="rad-off">Radarkarte nicht verfügbar</p>';return null});
  return rad.boot;
@@ -2113,7 +2185,7 @@ function radMarks(){
   const k=b.dataset.k,v=sn?D?.lifts?.areas?.[k]?.snow:f?.at?.[k],t=sn?String(v??"–"):v>=RAD_BRK[0]?v.toFixed(1):"";
   b.querySelector("b").textContent=t;
   b.setAttribute("aria-label",`${AREA[k]}: ${sn?`${t} cm Schnee`:t?`${t} mm/h`:"trocken"}`);
-  b.setAttribute("aria-pressed",String(!(sn&&rad.snSel)&&k===resOf()));
+  b.setAttribute("aria-pressed",String(!(sn&&(rad.snHov||rad.snSel))&&k===resOf()));
  });
 }
 function radPickRes(k){
@@ -2131,9 +2203,30 @@ function radTap(e){
   if(best){radPickRes(best);return}
  }
  if(rad.mode!=="snow"||!rad.snT)return;
- const f=m.queryRenderedFeatures(e.point,{layers:["snow","snow-abroad"]})[0];
- rad.snSel=f?.layer.id==="snow-abroad"?null:{k:f?f.properties.c:0,ll:[e.lngLat.lng,e.lngLat.lat]};
+ rad.snSel=radSnowAt(e);
  radSnow();radSnowText();
+}
+// Tiefenklasse an einer Kartenstelle; null im Ausland
+function radSnowAt(e){
+ const f=rad.map.queryRenderedFeatures(e.point,{layers:["snow","snow-abroad"]})[0];
+ return f?.layer.id==="snow-abroad"?null:{k:f?f.properties.c:0,ll:[e.lngLat.lng,e.lngLat.lat]};
+}
+// Maus im Vollbild der Schneekarte: Der Zeiger ist der Messpunkt in der Farbe der Klasse, die Leiste zeigt die Tiefe darunter.
+// Als echter Mauszeiger (SVG) läuft er ohne Verzögerung mit; über Gebieten und im Ausland gilt wieder die Auswahl
+const snCursor=k=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="8" fill="${k?SN_COL[k-1]:"#fff"}" stroke="#fff" stroke-width="6"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="#0F172A" stroke-width="3"/></svg>`)}") 12 12, crosshair`;
+let hovEv=null,hovRaf=0;
+function radHover(e){
+ hovEv=e;
+ if(!hovRaf)hovRaf=requestAnimationFrame(()=>{
+  hovRaf=0;
+  const m=rad.map,on=hovEv&&rad.full&&rad.mode==="snow"&&rad.snT&&!rad.snErr&&hovEv.originalEvent.target===m.getCanvas();
+  radSetHover(on?radSnowAt(hovEv):null);
+ });
+}
+function radSetHover(h){
+ if(h?.k===rad.snHov?.k)return;
+ rad.snHov=h;rad.map.getCanvas().style.cursor=h?snCursor(h.k):"";
+ radMarks();radSnowText();
 }
 // Kurve als Funktion, damit sich die Karte im selben Takt bewegt wie der Rahmen (CSS cubic-bezier)
 const bezier=(a,b,c,d)=>x=>{let l=0,h=1,t=x;for(let i=0;i<18;i++){if(3*a*t*(1-t)**2+3*c*t*t*(1-t)+t**3<x)l=t;else h=t;t=(l+h)/2}return 3*b*t*(1-t)**2+3*d*t*t*(1-t)+t**3};
@@ -2156,6 +2249,7 @@ function radSnow(){
  const sn=rad.mode==="snow",t=D?.snowmap?.t||"";
  if(!t&&rad.snT){rad.snT="";m.getSource("snow").setData(radGeo(null))}
  if(!t)rad.snSel=null;
+ hovEv=null;radSetHover(null);
  m.setLayoutProperty("rain","visibility",sn?"none":"visible");
  for(const id of ["snow","snow-abroad"])m.setLayoutProperty(id,"visibility",sn&&t?"visible":"none");
  m.setLayoutProperty("mask","visibility",sn?"none":"visible");
@@ -2189,9 +2283,9 @@ function snowPanelHtml(){
  const M=D?.snowmap;
  if(!M?.t)return`<p class="mp-msg">${M?.off?"Die Schneehöhenkarte gibt es von November bis Juni":"Zurzeit ist keine Schneehöhenkarte verfügbar"}</p>`;
  if(rad.snErr)return`<p class="mp-msg warn">Schneehöhenkarte konnte nicht geladen werden</p>`;
- const k=rad.res||cur,a=D.lifts?.areas?.[k]||{},pt=rad.snSel,ms=Date.parse(M.t),on=pt?pt.k:SN_BRK.filter(b=>a.snow>=b).length;
+ const k=rad.res||cur,a=D.lifts?.areas?.[k]||{},pt=rad.snHov||rad.snSel,ms=Date.parse(M.t),on=pt?pt.k:SN_BRK.filter(b=>a.snow>=b).length;
  return`<div class="mp-main">`+(pt
-  ?`<div><strong>Gewählter Punkt</strong><small>Modellwert</small></div><b class="sm">${snTxt(pt.k)}</b>`
+  ?`<div><strong>${rad.snHov?"Am Mauszeiger":"Gewählter Punkt"}</strong><small>Modellwert</small></div><b class="sm">${snTxt(pt.k)}</b>`
   :`<div><strong>${esc(AREA[k])}</strong><small>am Berg${a.newsnow?` · +${esc(a.newsnow)} cm neu`:""}</small></div><b>${esc(a.snow??"–")}<small class="u"> cm</small></b>`)+`</div>`+
   barHtml(SN_COL,on,SN_BRK[0]+" cm",[4,SN_BRK[4]+" cm"],SN_BRK.at(-1)+"+ cm")+
   `<div class="mp-src"><span${old(ms,30)?' class="warn"':""}>Karte ${esc(timeTxt(ms))}</span> · <a href="https://www.slf.ch" target="_blank" rel="noopener">SLF</a> / <a href="https://www.meteoschweiz.admin.ch/service-und-publikationen/applikationen/schnee.html" target="_blank" rel="noopener">MeteoSchweiz</a></div>`;
@@ -2569,7 +2663,7 @@ function weather(){
  const tr=transitAlert(cur,D?.transit),warns=activeWarnings(cur,D?.warnings),wNow=warns.find(w=>warnLive(w)),closed=areaClosed(cur,a,Date.now(),{fail:liftFail(cur),chkMs:chkMs(cur)}),wf=areaWindForecast(cur,C,slfW,Date.now(),a);
  const wxBans=[
   closed?`<div class="wban hi">${ico(WARN_P,18)}<div><b>${esc(AREA[cur])} geschlossen</b><span>${wNow?`${esc(wNow.h)} · `:""}Derzeit sind keine Skilifte in Betrieb.</span></div></div>`:"",
-  tr?`<div class="wban${tr.kind==="cancel"?" hi":""}">${ico(TRAIN_P,18)}<div><b>ÖV-Störung</b><span>${esc(tr.text)}</span></div></div>`:"",
+  tr?`<div class="wban${tr.kind==="cancel"?" hi":""}">${ico(TRAIN_P,18)}<div><b>${esc(tr.title)}</b><span>${esc(tr.sub)}</span></div></div>`:"",
   ...warns.map(w=>`<div class="wban${w.lvl>=3?" hi":""}">${ico(WARN_P,18)}<div><b>${esc(w.h)} · Stufe ${esc(w.lvl)}</b><span>Offizielle MeteoSwiss-Warnung${warnSpan(w)?` ${esc(warnSpan(w))}`:""}</span></div></div>`),
  ].filter(Boolean).join("");
  const exposedIts=ITEMS.filter(it=>it.a===cur&&EXPOSED_RE.test(it.n)&&it.k!=="rail").slice(0,4).map(it=>it.n.replace(/\s*\(.*?\)/g,""));
@@ -2646,7 +2740,7 @@ $("wxw").addEventListener("click",e=>{
  if(mBtn){
   wxMode=mBtn.dataset.wxm;
   $("wxw").querySelectorAll("[data-wxm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wxm===wxMode?"true":"false"));
-  const C=wxCtx(),el=$("wx-hrs");if(C&&C.ok&&el)el.innerHTML=hourlyHtml(C,C.S[wxSt??C.home]||C.S[0]);
+  const C=wxCtx(),el=$("wx-hrs");if(C&&C.ok&&el){el.innerHTML=hourlyHtml(C,C.S[wxSt??C.home]||C.S[0]);if(!REDUCED_MOTION.matches)el.animate({opacity:[0,1]},{duration:260,easing:"ease"})}
   return;
  }
  if(e.target.closest("#rad-play")){toggleRadar();return}
@@ -2861,6 +2955,7 @@ function camOff(){if(!cv.on)return;setCamClean(false);cv.pano=false;cvrw.hidden=
 const camTile=()=>tab==="cams"?document.querySelector(`[data-cam="${cv.idx}"] .cimg`):null;
 function openCam(idx){
  const L=CAMS[cur]||[];if(!L.length)return;
+ const dir=camv.open?Math.sign(idx-cv.idx):0;
  idx=((idx%L.length)+L.length)%L.length;
  const [n,sub,id]=L[idx],t=camT(),isPano=id[0]==="r",src=camSrc(id,t,true),fallback=camSrc(id,t,false);
  $("cvn").textContent=n;
@@ -2890,6 +2985,7 @@ function openCam(idx){
   camMeta(id,t);
  }
  if(!camv.open)showDlg(camv,camTile());
+ else if(dir&&!REDUCED_MOTION.matches)cvs.animate({opacity:[0,1],transform:[`translateX(${dir*24}px)`,"none"]},{duration:DUR_IN,easing:`cubic-bezier(${EASE_IN})`});
  applyAtmo();
  requestAnimationFrame(cvApply);
 }

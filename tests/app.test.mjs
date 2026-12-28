@@ -203,18 +203,23 @@ test("ÖV-Störungswarnung Münsingen ↔ Skigebiet: nur fürs offene Gebiet, mo
     ad: { st: "ok" } } };
   const c8 = app("2026-12-17T08:00:00+01:00");
   // gw prüft Grindelwald Terminal + Lauterbrunnen (Ausfall schlägt Verspätung)
-  assert.equal(c8.transitAlert("gw", T).short, "R 62: Ausfall (08:04)");
-  assert.match(c8.transitAlert("gw", T).text, /^Münsingen → Lauterbrunnen: R 62 .* fällt aus \(08:04 Uhr\)\.$/);
-  assert.equal(c8.transitAlert("fi", T).short, "R 61: +11 min");
-  assert.match(c8.transitAlert("fi", T).text, /^Münsingen → Grindelwald Firstbahn:/);
+  assert.equal(c8.transitAlert("gw", T).title, "Zug fällt aus");
+  assert.equal(c8.transitAlert("gw", T).sub, "08:04 ab Interlaken Ost nach Lauterbrunnen");
+  assert.equal(c8.transitAlert("fi", T).title, "Zug 11 min verspätet");
+  assert.equal(c8.transitAlert("fi", T).from, "Interlaken Ost");
+  // Ohne Teilstrecke gelten Start und Ziel der ganzen Reise
+  assert.equal(c8.transitAlert("mu", { ...T, routes: { lb: { st: "cancel" } } }).sub, "ab Münsingen nach Lauterbrunnen");
   assert.equal(c8.transitAlert("gw", { ...T, routes: { ...T.routes, lb: { st: "ok" } } }).delay, 14);
   assert.equal(c8.transitAlert("mu", T).kind, "cancel");
   assert.equal(c8.transitAlert("ad", T), null);
-  assert.equal(c8.transitAlert("ad", { ...T, routes: { ad: { st: "delay", delay: 20, line: "B 230", seg: "Frutigen, Bahnhof–Adelboden, Mineralquelle", dep: "07:40" } } }).text, "Münsingen → Adelboden Oey: B 230 Frutigen, Bahnhof–Adelboden, Mineralquelle +20 min Verspätung (07:40 Uhr).");
+  const bus = c8.transitAlert("ad", { ...T, routes: { ad: { st: "delay", delay: 20, line: "B 230", seg: "Frutigen, Bahnhof–Adelboden, Mineralquelle", dep: "07:40" } } });
+  assert.equal(bus.title, "Bus 20 min verspätet");
+  assert.equal(bus.sub, "07:40 ab Frutigen, Bahnhof nach Adelboden, Mineralquelle");
   // Abends Rückfahrt, aber nur mit Daten in Rückrichtung
   const R = { ...T, dir: "rueck", ts: "2026-12-17T15:50:00Z" };
   const c17 = app("2026-12-17T17:00:00+01:00");
-  assert.match(c17.transitAlert("fi", R).text, /^Grindelwald Firstbahn → Münsingen:/);
+  assert.equal(c17.transitAlert("fi", { ...R, routes: { gf: { st: "cancel" } } }).sub, "ab Grindelwald Firstbahn nach Münsingen");
+  assert.equal(c17.transitAlert("fi", R).kind, "delay");
   assert.equal(c17.transitAlert("fi", { ...R, dir: "hin" }), null);
   assert.equal(c8.transitAlert("fi", { ...T, dir: "rueck" }), null);
   assert.equal(app("2026-12-17T19:05:00+01:00").transitAlert("fi", R), null);
@@ -588,6 +593,9 @@ test("Schneehöhenkarte: Klassentexte, Hinweise, gewähltes Gebiet und Punkt", (
   assert.equal(marked(ctx.snowPanelHtml()), 0);
   ctx.rad.snSel = { k: 4, ll: [8, 46] };
   assert.match(ctx.snowPanelHtml(), /Gewählter Punkt[\s\S]*80 bis 120 cm/);
+  ctx.rad.snHov = { k: 0, ll: [8, 46] }; // die Stelle unter der Maus geht vor
+  assert.match(ctx.snowPanelHtml(), /Am Mauszeiger[\s\S]*unter 5 cm/);
+  assert.equal(marked(ctx.snowPanelHtml()), 0);
   ctx.rad.snErr = true;
   assert.match(ctx.snowPanelHtml(), /konnte nicht geladen/);
 });
