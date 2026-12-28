@@ -85,6 +85,7 @@ CoreLifts is an **Operate-mode**, mobile-first Swiss ski status app readable in 
   - Shimmer placeholder only while webcam previews load.
   - First-visit splash (logo, ridge and lift line) covers real map loading only: it leaves as soon as the map is ready, after 2.5 s at the latest, and is skipped on later visits.
 - **Map and webcam viewer (phone):** grow out of their tile (`360ms`, `cubic-bezier(.32, .72, 0, 1)`) and shrink back (`420ms`, `cubic-bezier(.4, 0, .1, 1)`); switching radar and snow cross-fades in `360ms` while the switch and panel glide.
+- **Pages and resorts:** a new page slides in `24px` from the side of its tab while the old one fades out (`160ms`); webcam ‹ › does the same. Pages arrive in `360ms`, `cubic-bezier(.32, .72, 0, 1)`. Between resorts the old mountains stay until the new image is ready, then both cross-fade in place (`420ms`): lift lines and names leave first and return last. Lists fade through.
 - **Sky:** still on the map, about 15 fps in the weather tab (rain and snow 30 fps), stopped behind the webcam viewer and in the background.
 - **Direct manipulation:** On phones the bottom sheet follows the finger and closes when swiped down (only while its content is scrolled to the top; otherwise it scrolls). The nav pill follows a sideways drag and opens the nearest tab on release. Taps, the close button and `Escape` keep working.
 - **Respect `prefers-reduced-motion: reduce`** by disabling all animations and transitions.
