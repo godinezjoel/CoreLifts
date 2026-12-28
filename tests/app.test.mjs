@@ -557,20 +557,58 @@ test("Radar behält beim neuen Zeichnen die gezeigte Zeit, «Jetzt» folgt dem n
   assert.deepEqual([...c.radPick(fr([[1, 1], [2, 1]]), 0)], [1, 1]); // nur Prognose: letzter Frame
 });
 
-test("Schneehöhenkarte: Klassentexte, Farben und Hinweise", () => {
-  const ctx = vm.createContext({ Math, Date, String });
-  vm.runInContext('var D=null,cur="fi",rad={snErr:false,snSel:null},stOld=()=>false;' + ["esc", "SN_BRK", "snTxt", "snowLineHtml"].map(pick).join("\n").replace(/^const (\w+)=/gm, "var $1="), ctx);
+// Leisten unter den Karten: kleine Umgebung mit echten Funktionen aus index.html
+function panels(extra = "") {
+  const ctx = vm.createContext({ Math, Date, String, Array, Intl });
+  const src = ["esc", "HM_FMT", "HOUR", "zh", "old", "timeTxt", "AREA", "SN_BRK", "snTxt", "RAD_BRK", "RAD_COL", "barHtml", "snowPanelHtml", "radWord", "fmtRadTime", "resOf", "radMainHtml", "radBarHtml", "bezier"].map(pick).join("\n");
+  const col = html.match(/SN_COL=(\[[^\]]+\])/)[1];
+  vm.runInContext(`var D=null,cur="fi",SN_COL=${col},rad={res:"",snErr:false,snSel:null,idx:0,nowIdx:0},radMs=()=>Date.now();${extra}` + src.replace(/^const (\w+)=/gm, "var $1="), ctx);
+  return ctx;
+}
+const marked = h => [...h.matchAll(/<i( class="on")?/g)].findIndex(m => m[1]) + 1;
+
+test("Schneehöhenkarte: Klassentexte, Hinweise, gewähltes Gebiet und Punkt", () => {
+  const ctx = panels();
   assert.deepEqual([0, 1, 5, 8, 9].map(ctx.snTxt), ["unter 5 cm", "5 bis 20 cm", "120 bis 200 cm", "mehr als 400 cm", "unter 5 cm"]);
-  const [brk, col] = [/SN_BRK=\[([^\]]+)\]/, /SN_COL=\[([^\]]+)\]/].map(r => html.match(r)[1].split(","));
-  assert.equal(brk.length, col.length);
-  assert.match(ctx.snowLineHtml(), /Zurzeit ist keine/);
+  assert.equal(ctx.SN_BRK.length, ctx.SN_COL.length);
+  assert.match(ctx.snowPanelHtml(), /Zurzeit ist keine/);
   ctx.D = { snowmap: { off: true } };
-  assert.match(ctx.snowLineHtml(), /November bis Juni/);
-  // Ohne Auswahl die höchste Station des Gebiets, sonst die Klasse am angetippten Punkt
-  ctx.D = { snowmap: { t: "2026-12-28T05:00:00+00:00" }, slf: { snow: [{ area: "fi", name: "Bort", elev: 1565, hs: 28 }, { area: "fi", name: "<b>", elev: 2111, hs: 80.4, hn: 7 }, { area: "mu", name: "X", elev: 2900, hs: 200 }] } };
-  assert.match(ctx.snowLineHtml(), /&lt;b&gt; · 2111 m: <b>80 cm<\/b> · \+7 cm neu/);
+  assert.match(ctx.snowPanelHtml(), /November bis Juni/);
+  ctx.D = { snowmap: { t: "2026-12-28T05:00:00+00:00" }, lifts: { areas: { fi: { snow: 82, newsnow: 7 }, mu: { snow: 120 }, gw: { snow: null } } } };
+  assert.match(ctx.snowPanelHtml(), /Grindelwald-First<\/strong><small>am Berg · \+7 cm neu<\/small><\/div><b>82</);
+  assert.equal(marked(ctx.snowPanelHtml()), 4);
+  ctx.D.snowmap.t = "2026-01-05T05:00:00+00:00";
+  assert.match(ctx.snowPanelHtml(), /class="warn">Karte /); // alte Karte: Hinweisfarbe
+  assert.match(ctx.snowPanelHtml(), /href="https:\/\/www\.slf\.ch"/);
+  ctx.rad.res = "mu"; // genau auf der Grenze gehört zur höheren Klasse
+  assert.match(ctx.snowPanelHtml(), /Mürren-Schilthorn[\s\S]*<b>120</);
+  assert.equal(marked(ctx.snowPanelHtml()), 5);
+  ctx.rad.res = "gw";
+  assert.match(ctx.snowPanelHtml(), /<b>–</);
+  assert.equal(marked(ctx.snowPanelHtml()), 0);
   ctx.rad.snSel = { k: 4, ll: [8, 46] };
-  assert.match(ctx.snowLineHtml(), /80 bis 120 cm/);
+  assert.match(ctx.snowPanelHtml(), /Gewählter Punkt[\s\S]*80 bis 120 cm/);
   ctx.rad.snErr = true;
-  assert.match(ctx.snowLineHtml(), /konnte nicht geladen/);
+  assert.match(ctx.snowPanelHtml(), /konnte nicht geladen/);
+});
+
+test("Radarleiste: Wert, Zustand und Klasse des gewählten Gebiets", () => {
+  const ctx = panels();
+  assert.equal(ctx.RAD_BRK.length, ctx.RAD_COL.length);
+  const f = { t: 1798434000, at: { fi: 0.1, mu: 12.6, gw: 0.2 }, sn: { gw: true } };
+  assert.match(ctx.radMainHtml(f), /Grindelwald-First<\/strong><small>Live · 06:00<[\s\S]*Trocken/);
+  assert.equal(marked(ctx.radBarHtml(f)), 0);
+  ctx.rad.res = "mu";
+  assert.match(ctx.radMainHtml(f), /<b>12\.6<small class="u"> mm\/h<\/small><small>Stark</);
+  assert.equal(marked(ctx.radBarHtml(f)), 6);
+  ctx.rad.res = "gw";
+  assert.match(ctx.radMainHtml(f), /0\.2[\s\S]*Schnee/);
+  assert.equal(marked(ctx.radBarHtml(f)), 1);
+  ctx.rad.idx = 1;
+  assert.match(ctx.radMainHtml(f), /Rückblick/);
+  assert.match(ctx.radMainHtml({ ...f, fc: true }), /Prognose/);
+  // Kartenbewegung läuft im Takt der CSS-Kurve: von 0 nach 1, nie rückwärts
+  const e = ctx.bezier(0.32, 0.72, 0, 1), v = [0, 0.1, 0.3, 0.6, 0.9, 1].map(e);
+  assert.ok(Math.abs(v[0]) < 1e-3 && Math.abs(v[5] - 1) < 1e-3);
+  assert.ok(v.every((x, k) => !k || x >= v[k - 1]));
 });
