@@ -239,8 +239,8 @@ class TestUpdate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 update.parse_slf()
 
-    def test_parse_slf_bulk_map(self):
-        """Eine Abfrage für alle IMIS-Stationen: Karte für die ganze Schweiz, Details nur in den Gebieten."""
+    def test_parse_slf_bulk(self):
+        """Eine Abfrage für alle IMIS-Stationen, ausgewertet werden nur die eigenen Gebiete."""
         st = [
             {"code": "SCH2", "label": "Schilthorn", "elevation": 2360.4, "lon": 7.87, "lat": 46.56, "type": "SNOW_FLAT"},
             {"code": "DAV2", "label": "Bärentälli", "elevation": 2558, "lon": 9.8194, "lat": 46.6989, "type": "SNOW_FLAT"},
@@ -266,35 +266,106 @@ class TestUpdate(unittest.TestCase):
             return Mock(json=lambda: bodies[path])
 
         with patch.object(update, "get", side_effect=fake_get):
-            snow, wind, pts = update.parse_slf_auto()
+            snow, wind = update.parse_slf_auto()
         self.assertEqual(len(seen), 3)  # keine Einzelabfragen je Station mehr
         self.assertIn(("imis/daily-snow", {"period_in_days": 3}), seen)
-        self.assertEqual(pts, [
-            {"c": "SCH2", "n": "Schilthorn", "x": 7.87, "y": 46.56, "e": 2360, "hs": 102, "hn": 5, "t": "2026-12-20T20:00:00Z"},
-            {"c": "DAV2", "n": "Bärentälli", "x": 9.8194, "y": 46.6989, "e": 2558, "hs": 85, "hn": None, "t": "2026-12-20T20:30:00Z"},
-        ])
-        self.assertEqual([s["code"] for s in snow], ["SCH2"])  # Graubünden nur auf der Karte
+        self.assertEqual([s["code"] for s in snow], ["SCH2"])
         self.assertEqual(snow[0]["series"], [99.0, 101.6, None])
         self.assertEqual(snow[0]["hn_d"], {"2026-12-18": 2.0, "2026-12-19": 3.0, "2026-12-20": 4.6})
         self.assertEqual([w["code"] for w in wind], ["SCH1"])
 
-    def test_parse_slf_manual_map(self):
+    def test_parse_slf_manual(self):
         sp = [
             {"code": "1MR0", "label": "Mürren", "elevation": 1650, "lon": 7.89, "lat": 46.56},
             {"code": "5DF0", "label": "Davos", "elevation": 1560, "lon": 9.85, "lat": 46.81},
         ]
-        bulk = [
-            {"station_code": "5DF0", "measure_date": "2026-12-19T06:00:00Z", "HS": 40.0, "HN_1D": 0.0},
-            {"station_code": "5DF0", "measure_date": "2026-12-20T06:00:00Z", "HS": 46.0, "HN_1D": 6.0},
-            {"station_code": "1MR0", "measure_date": "2026-12-20T06:30:00Z", "HS": None, "HN_1D": None},
-        ]
         local = [{"station_code": "1MR0", "measure_date": "2026-12-20T06:30:00Z", "HS": 42.0, "HN_1D": 2.0}]
-        bodies = {"study-plot/stations": sp, "study-plot/measurements": bulk, "study-plot/station/1MR0/measurements": local}
-
+        bodies = {"study-plot/stations": sp, "study-plot/station/1MR0/measurements": local}
         with patch.object(update, "get", side_effect=lambda url, **kw: Mock(json=lambda: bodies[url.split("/public/api/", 1)[1]])):
-            manual, pts = update.parse_slf_manual()
-        self.assertEqual([m["code"] for m in manual], ["1MR0"])
-        self.assertEqual(pts, [{"c": "5DF0", "n": "Davos", "x": 9.85, "y": 46.81, "e": 1560, "hs": 46, "hn": 6, "t": "2026-12-20T06:00:00Z", "m": 1}])
+            manual = update.parse_slf_manual()
+        self.assertEqual([(m["code"], m["hs"]) for m in manual], [("1MR0", 42.0)])
+
+    # Quadrat 1 km x 1 km um die Zellmitte (E 2600, N 1150 km); Punkte liegen auf Zellkanten
+    SNOW_COORDS = {"system": "LV95", "x_min": 279.5, "x_max": 909.5, "x_count": 631, "y_min": -70.0, "y_max": 390.0, "y_count": 461}
+    SNOW_LEGEND = [{"min": b, "color": c} for b, c in zip(
+        (5, 20, 50, 80, 120, 200, 300, 400), ("#CDFFCD", "#99F0B2", "#53BD9F", "#3296B4", "#0570B0", "#05508C", "#610333", "#4D000F"))]
+
+    @staticmethod
+    def _snow_ring(**kw):
+        # (640,441) -> (641,440) -> (642,441) -> (641,442)
+        return {"i": 640, "j": 441, "o": "2468", "d": "NLNNLN", "l": 0, **kw}
+
+    def _snow_data(self, *areas):
+        return {"coords": self.SNOW_COORDS, "areas": [{"color": c, "shapes": [[r]]} for c, r in areas]}
+
+    def test_snowmap_shapes(self):
+        ring = self._snow_ring()
+        got = update.snowmap_shapes(self._snow_data(("ffffff", ring), ("4D000F", ring), ("cdffcd", ring), ("333e48", ring)), self.SNOW_LEGEND)
+        self.assertEqual([c[0] for c in got], [1, 8, 9])
+        self.assertTrue(update.valid_shapes(got))
+        # i=640 -> E 2599.5 km, j=441 -> N 1150.0 + 0.2 km; danach auf der waagrechten Kante bei N 1150.0 + 4/10
+        self.assertEqual(update._decode_ring(got[0][1][0]), [(1195, 1498), (1199, 1500), (1205, 1494), (1203, 1490)])
+        for bad in (
+            self._snow_ring(d="NLNN"), self._snow_ring(d="NLNNLZ"), self._snow_ring(o="24x8"), self._snow_ring(i=641),
+            self._snow_ring(d="NLNNON"), self._snow_ring(i="640"), self._snow_ring(i=6400),
+        ):
+            with self.assertRaises(ValueError, msg=bad):
+                update.snowmap_shapes(self._snow_data(("cdffcd", bad)), self.SNOW_LEGEND)
+        for data, legend in (
+            (self._snow_data(("123456", ring)), self.SNOW_LEGEND), (self._snow_data(("ffffff", ring)), self.SNOW_LEGEND), (self._snow_data(), self.SNOW_LEGEND),
+            (self._snow_data(("cdffcd", ring)), self.SNOW_LEGEND[1:]), (self._snow_data(("cdffcd", ring)), [{"min": 10, "color": "#CDFFCD"}]),
+        ):
+            with self.assertRaises(ValueError):
+                update.snowmap_shapes(data, legend)
+
+    def test_parse_snowmap(self):
+        ver, pic = "20261228_0956", "/product/output/snow/image/heights/version__20261228_0956/snow-height_20261228_0500.json"
+
+        def run(url=pic, old=None):
+            bodies = {
+                "versions.json": {"snow/maps/heights": ver},
+                "animation.json": {"legend": self.SNOW_LEGEND, "map_images": [{"pictures": [{"url": url, "timestamp": 1798434000}]}]},
+                "snow-height_20261228_0500.json": self._snow_data(("cdffcd", self._snow_ring())),
+            }
+            with patch.object(update, "get", side_effect=lambda u, **kw: Mock(json=lambda: bodies[u.rsplit("/", 1)[1]])) as g:
+                return update.parse_snowmap(old), g.call_count
+
+        (v, t, shapes), calls = run()
+        self.assertEqual((v, t, shapes[0][0], calls), (ver, "2026-12-28T05:00:00+00:00", 1, 3))
+        self.assertEqual(run(old=ver), (None, 1))  # bekannte Version: nur die Versionsliste
+        with self.assertRaises(ValueError):
+            run(url="https://evil.example/x.json")
+
+    def test_snowmap_once_a_day_and_fallback(self):
+        def at(d, h, m=0, month=12):
+            return dt.datetime(2026, month, d, h, m, tzinfo=dt.timezone.utc)
+
+        t = "2026-12-28T05:00:00+00:00"
+        self.assertTrue(update.snowmap_due({}, at(28, 3)))
+        self.assertFalse(update.snowmap_due({"t": t}, at(28, 20)))  # heutige Karte da
+        self.assertFalse(update.snowmap_due({"t": t}, at(29, 5)))  # vor 7 Uhr
+        self.assertTrue(update.snowmap_due({"t": t}, at(29, 7)))
+        self.assertFalse(update.snowmap_due({"t": t, "ts": at(29, 7).isoformat()}, at(29, 7, 15)))
+        self.assertTrue(update.snowmap_due({"t": t, "ts": at(29, 7).isoformat()}, at(29, 7, 30)))
+
+        v = [[1, [[10, 10, 5, 0, 0, 5]]]]
+        prev, file = {"ver": "a", "t": t}, {"t": t, "v": v}
+        with patch.object(update, "parse_snowmap", side_effect=ValueError("test")) as p:
+            state, got = update.update_snowmap(prev, file, at(29, 8))
+            self.assertEqual((state["t"], got), (t, file))  # letzte gute Karte bleibt
+            self.assertEqual(update.update_snowmap(prev, file, at(31, 8))[1], None)  # nach 3 Tagen nicht mehr
+            p.reset_mock()
+            self.assertEqual(update.update_snowmap(prev, file, at(1, 8, month=8)), ({"off": True}, None))
+            p.assert_not_called()  # Sommer: keine Abfrage
+        with patch.object(update, "parse_snowmap", return_value=("b", "2026-12-29T05:00:00+00:00", v)) as p:
+            state, got = update.update_snowmap(prev, file, at(29, 8))
+            p.assert_called_once_with("a")
+            self.assertEqual((state["ver"], state["t"], got["t"]), ("b", "2026-12-29T05:00:00+00:00", "2026-12-29T05:00:00+00:00"))
+            # Fehlt snow.json oder passt sie nicht dazu, wird sofort neu geholt, auch wenn die Version bekannt ist
+            for broken in ({}, {"t": "x", "v": v}, {"t": t, "v": [[1, [["<b>"]]]]}):
+                p.reset_mock()
+                update.update_snowmap({**prev, "ts": at(28, 20).isoformat()}, broken, at(28, 20, 1))
+                p.assert_called_once_with(None)
 
     def test_parse_radar(self):
         import struct, zlib
@@ -491,19 +562,16 @@ class TestUpdate(unittest.TestCase):
             return dt.datetime(2026, 12, d, h, m, tzinfo=dt.timezone.utc)
 
         # Automatische Stationen: alle 30 min
-        pts = [{"c": "A", "t": "2026-12-16T09:00:00Z"}, {"c": "M", "t": "2026-12-16T06:00:00Z", "m": 1}]
-        auto = {"snow": [{"code": "A", "time": "2026-12-16T09:00:00Z"}], "map": pts}
+        auto = {"snow": [{"code": "A", "time": "2026-12-16T09:00:00Z"}]}
         self.assertFalse(update.slf_auto_due(auto, at(9, 30)))
         self.assertTrue(update.slf_auto_due(auto, at(9, 36)))
         self.assertTrue(update.slf_auto_due({}, at(9)))
-        self.assertTrue(update.slf_auto_due({**auto, "map": pts[1:]}, at(9, 30)))  # Karte fehlt: sofort holen
         # Messfelder: morgens, bis der heutige Wert da ist, längstens bis Mittag
-        old, new = ({"manual": [{"code": "M", "time": f"2026-12-{d}T06:00:00Z"}], "map": pts} for d in (15, 16))
+        old, new = ({"manual": [{"code": "M", "time": f"2026-12-{d}T06:00:00Z"}]} for d in (15, 16))
         self.assertFalse(update.slf_manual_due(old, at(5, 30)))
         self.assertTrue(update.slf_manual_due(old, at(7)))
         self.assertFalse(update.slf_manual_due(new, at(7)))
         self.assertFalse(update.slf_manual_due(old, at(11, 30)))
-        self.assertTrue(update.slf_manual_due({**old, "map": pts[:1]}, at(5, 30)))
         # Bulletin: ab angekündigter Zeit, sonst alle 2 h
         av = {"levels": {"gw": 2}, "ts": "2026-12-16T06:30:00+00:00", "next": "2026-12-16T07:00:00Z"}
         self.assertFalse(update.aval_due(av, at(6, 45)))
@@ -516,20 +584,13 @@ class TestUpdate(unittest.TestCase):
         prev = {
             "snow": [{"code": "A", "elev": 2000, "time": "2026-12-16T12:00:00Z"}, {"code": "B", "elev": 2300, "time": "2026-12-16T12:00:00Z"}],
             "wind": [], "manual": [{"code": "M", "elev": 1500, "time": "2026-12-16T06:00:00Z"}],
-            "map": [{"c": "A", "t": "2026-12-16T12:00:00Z"}, {"c": "Z", "t": "2026-12-16T12:00:00Z"}, {"c": "M", "t": "2026-12-16T06:00:00Z", "m": 1}],
         }
         fresh_a = {"code": "A", "elev": 2000, "time": "2026-12-16T12:30:00Z"}
-        pt_a = {"c": "A", "t": "2026-12-16T12:30:00Z"}
-        with patch.object(update, "parse_slf_auto", return_value=([fresh_a], [], [pt_a])), patch.object(update, "parse_slf_manual") as man:
+        with patch.object(update, "parse_slf_auto", return_value=([fresh_a], [])), patch.object(update, "parse_slf_manual") as man:
             got = update.parse_slf(prev, now)
         man.assert_not_called()
         self.assertEqual(got["snow"], [prev["snow"][1], fresh_a])
         self.assertEqual(got["manual"], prev["manual"])
-        # Karte: neue Werte ersetzen alte; Z ohne neuen Wert und die Messfelder bleiben
-        self.assertEqual(got["map"], [pt_a, prev["map"][2], prev["map"][1]])
-        # Ohne neue Punkte bleiben die alten bis 3 Tage stehen
-        self.assertEqual(update._merge_map([], prev["map"], True, now), sorted(prev["map"], key=lambda p: p["c"]))
-        self.assertEqual(update._merge_map([], prev["map"], True, now + dt.timedelta(days=4)), prev["map"][:2])
 
     def test_slf_drops_stations_dead_for_days(self):
         now = dt.datetime(2026, 12, 16, 13, 0, tzinfo=dt.timezone.utc)
