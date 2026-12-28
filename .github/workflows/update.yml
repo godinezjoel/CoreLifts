@@ -38,10 +38,13 @@ jobs:
           curl -fsSL --proto =https --proto-redir =https --retry 3 --max-time 20 --max-filesize 15728640 "https://corelifts.joelz.ch/data.json" -o prev.json \
             || curl -fsSL --proto =https --proto-redir =https --retry 3 --max-time 20 --max-filesize 15728640 "https://${REPO%%/*}.github.io/${REPO#*/}/data.json" -o prev.json \
             || echo "{}" > prev.json
+          curl -fsSL --proto =https --proto-redir =https --retry 3 --max-time 20 --max-filesize 15728640 "https://corelifts.joelz.ch/snow.json" -o prev-snow.json \
+            || echo "{}" > prev-snow.json
       - name: Daten bauen
         id: build
         env:
           PREV_JSON: prev.json
+          PREV_SNOW: prev-snow.json
         run: |
           python -m unittest discover -s tests
           # App-Tests nur bei Codeänderungen, damit sie nie eine Datenaktualisierung aufhalten

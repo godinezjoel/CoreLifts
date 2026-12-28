@@ -1,4 +1,4 @@
-const CACHE = "cl-v33";
+const CACHE = "cl-v34";
 // swisstopo-Kacheln der Radarkarte: eigener Cache, überlebt Versionswechsel, höchstens TILE_BYTES gross (Reliefkacheln
 // bis ~600 KB). Nach TILE_AGE wird eine Kachel im Hintergrund erneuert. Ladezeit (x-cl-at), letzte Nutzung (x-cl-used,
 // höchstens einmal pro TILE_TOUCH nachgeführt) und Grösse stehen in eigenen Kopfzeilen, weil swisstopo «Date» nicht
@@ -70,7 +70,7 @@ async function asset(e) {
   return old ? Promise.race([okNet, after(2500, old)]).catch(() => old) : net;
 }
 
-// data.json: Netz zuerst mit Timeout-Fallback bei Berg-Funkloch, nie Fehlerseiten cachen
+// data.json und snow.json: Netz zuerst mit Timeout-Fallback bei Berg-Funkloch, nie Fehlerseiten cachen
 async function dataJson(e) {
   const req = e.request, c = await caches.open(CACHE), saved = await c.match(req);
   let stored;
@@ -133,6 +133,6 @@ self.addEventListener("fetch", e => {
   if (!url.href.startsWith(scopeOf())) return;
 
   if (req.mode === "navigate" && /\/(index\.html)?$/.test(url.pathname)) { e.respondWith(page(e)); return; }
-  if (url.pathname.endsWith("/data.json")) { e.respondWith(dataJson(e)); return; }
+  if (/\/(data|snow)\.json$/.test(url.pathname)) { e.respondWith(dataJson(e)); return; }
   if (url.pathname.includes("/assets/") || url.pathname.endsWith("/manifest.json")) { e.respondWith(asset(e)); }
 });

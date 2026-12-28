@@ -25,10 +25,18 @@ from requests.adapters import HTTPAdapter
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "site/data.json"
 PREV = os.environ.get("PREV_JSON", "")
+PREV_SNOW = os.environ.get("PREV_SNOW", "")
 RESORT_URL = "https://www.jungfrau.ch/api/live-data/resort?locale=de"
 JF_SEASON_URL = "https://www.jungfrau.ch/de-ch/jungfrau-ski-region/pistenbericht/"
 AD_URL = "https://www.adelboden-lenk.ch/de/Service/Anlagen-Pisten"
 SLF = "https://measurement-api.slf.ch/public/api"
+# Schneehöhenkarte (SLF-Modell, Flächen von der MeteoSchweiz-Website; kein dokumentiertes Open-Data-Angebot).
+# Auf False setzen, um sie ganz abzuschalten: «Schneehöhe» verschwindet dann aus der App.
+SNOWMAP_ON = True
+SNOWMAP_URL = "https://www.meteoschweiz.admin.ch/product/output"
+SNOWMAP_KEY = "snow/maps/heights"
+SNOWMAP_MIN = (5, 20, 50, 80, 120, 200, 300, 400)  # cm: Klasse k beginnt bei SNOWMAP_MIN[k-1]
+SNOWMAP_NONE = 9  # weisse Inseln unter 5 cm, liegen über den anderen Flächen
 SLF_SKIP = {"TRU1"}  # Schwarzhorn 3088 m (Walliser Grenze): zu hoch für 1900–2330 m Lifte in Adelboden-Lenk
 SLF_BULLETIN_URL = "https://aws.slf.ch/api/bulletin/caaml/de/json"
 SLF_REGIONS = {"gw": "CH-1242", "fi": "CH-1242", "mu": "CH-1234", "ad": "CH-1226"}
@@ -649,15 +657,13 @@ def slf_auto_due(prev, now):
     """Automatische Stationen messen alle 30 min."""
     times = [s.get("time") for s in (prev.get("snow") or []) + (prev.get("wind") or [])]
     times = [t for t in times if _ts(t)]
-    if not any(not p.get("m") for p in prev.get("map") or []):
-        return True
     return not times or not fresh(max(times, key=_ts), now, minutes=35)
 
 
 def slf_manual_due(prev, now):
     """Messfelder melden einmal am Morgen: ab 7 Uhr bis alle den heutigen Wert haben, längstens bis Mittag."""
     man = prev.get("manual") or []
-    if not man or not any(p.get("m") for p in prev.get("map") or []):
+    if not man:
         return True
     loc = now.astimezone(ZURICH)
     return 7 <= loc.hour < 12 and any(
@@ -690,49 +696,21 @@ def _in_ch(s):
     return lon is not None and lat is not None and 5.9 <= lon <= 10.6 and 45.8 <= lat <= 47.9
 
 
-def _map_point(s, hs, hn, time, manual=False):
-    """Kompakter Kartenpunkt der Schneehöhenkarte (ganze Schweiz)."""
-    p = {
-        "c": s["code"],
-        "n": str(s.get("label") or s["code"]),
-        "x": round(float(s["lon"]), 4),
-        "y": round(float(s["lat"]), 4),
-        "e": round(_finite(s.get("elevation")) or 0),
-        "hs": round(hs),
-        "hn": None if hn is None else round(hn),
-        "t": time,
-    }
-    if manual:
-        p["m"] = 1
-    return p
-
-
-def _merge_map(new, old, manual, now):
-    """Erneuert die Kartenpunkte einer Stationsart; Stationen ohne neuen Wert bleiben bis 3 Tage stehen."""
-    have = {p["c"] for p in new or []}
-    keep = [p for p in old or [] if bool(p.get("m")) != manual]
-    mine = [p for p in old or [] if bool(p.get("m")) == manual and p.get("c") not in have]
-    pts = [p for p in list(new or []) + mine if fresh(p.get("t"), now, days=3)]
-    return sorted(keep + pts, key=lambda p: p["c"])
-
-
 def parse_slf(prev=None, now=None):
     """Holt nur die fälligen Stationsarten, der Rest kommt aus der bisherigen data.json."""
     prev = prev or {}
     now = now or dt.datetime.now(dt.timezone.utc)
-    out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual", "map")}
+    out = {k: prev.get(k) or [] for k in ("snow", "wind", "manual")}
     if slf_auto_due(prev, now):
-        snow, wind, pts = parse_slf_auto()
+        snow, wind = parse_slf_auto()
         _merge_hn3(snow, out["snow"], now)
         out["snow"], out["wind"] = _keep_missing(snow, out["snow"], now), _keep_missing(wind, out["wind"], now)
-        out["map"] = _merge_map(pts, out["map"], False, now)
     else:
         log("SLF auto reuse")
     if slf_manual_due(prev, now):
-        man, pts = parse_slf_manual()
+        man = parse_slf_manual()
         _merge_hn3(man, out["manual"], now)
         out["manual"] = _keep_missing(man, out["manual"], now)
-        out["map"] = _merge_map(pts, out["map"], True, now)
     else:
         log("SLF manual reuse")
     return out
@@ -742,7 +720,7 @@ def parse_slf_auto():
     """Alle IMIS-Stationen mit einer einzigen Abfrage (letzte 24 h); Details nur für die eigenen Gebiete."""
     st_all = [
         s for s in get(f"{SLF}/imis/stations").json()
-        if _SLF_CODE_RE.match(str(s.get("code") or "")) and s.get("code") not in SLF_SKIP and _in_ch(s)
+        if _SLF_CODE_RE.match(str(s.get("code") or "")) and s.get("code") not in SLF_SKIP and _in_ch(s) and in_bboxes(s["lon"], s["lat"])
     ]
     daily = {}
     try:
@@ -755,7 +733,7 @@ def parse_slf_auto():
         if isinstance(m, dict) and m.get("station_code") and m.get("measure_date"):
             by_code.setdefault(m["station_code"], []).append(m)
 
-    snow, wind, pts = [], [], []
+    snow, wind = [], []
     for s in st_all:
         ms = by_code.get(s["code"])
         if not ms:
@@ -763,12 +741,6 @@ def parse_slf_auto():
         ms = sorted(ms, key=lambda m: m["measure_date"])
         is_snow = s["type"].startswith("SNOW")
         dd = sorted(daily.get(s["code"], []), key=lambda d: d["measure_date"])
-        if is_snow:
-            last_hs = next((m for m in reversed(ms) if _finite(m.get("HS")) is not None), None)
-            if last_hs:
-                pts.append(_map_point(s, _finite(last_hs["HS"]), _finite(dd[-1].get("HN_1D")) if dd else None, last_hs["measure_date"]))
-        if not in_bboxes(s["lon"], s["lat"]):
-            continue
         last = ms[-1]
         base = {
             "code": s["code"],
@@ -804,29 +776,19 @@ def parse_slf_auto():
 
     log("SLF snow", [(s["code"], s["hs"], s["hn"]) for s in snow])
     log("SLF wind", [(s["code"], s["vw"]) for s in wind])
-    log("SLF map", len(pts))
-    if not pts or (not snow and not wind):
+    if not snow and not wind:
         raise ValueError("keine SLF-Stationsdaten")
-    return snow, wind, pts
+    return snow, wind
 
 
 def parse_slf_manual():
-    """Messfelder: letzter Wert aller Stationen in einer Abfrage (Karte), Verlauf nur für die eigenen Gebiete."""
-    manual, pts = [], []
+    """Messfelder der eigenen Gebiete mit Verlauf."""
+    manual = []
     try:
-        sp_all = [s for s in get(f"{SLF}/study-plot/stations").json() if _SLF_CODE_RE.match(str(s.get("code") or "")) and _in_ch(s)]
-        try:
-            last = {m["station_code"]: m for m in sorted(
-                (m for m in get(f"{SLF}/study-plot/measurements").json() if isinstance(m, dict) and m.get("station_code") and m.get("measure_date")),
-                key=lambda m: m["measure_date"],
-            )}
-            for s in sp_all:
-                m = last.get(s["code"])
-                if m and _finite(m.get("HS")) is not None:
-                    pts.append(_map_point(s, _finite(m["HS"]), _finite(m.get("HN_1D")), m["measure_date"], manual=True))
-        except Exception as e:
-            log("study-plot map fail", e)
-        sp = [s for s in sp_all if in_bboxes(s["lon"], s["lat"])]
+        sp = [
+            s for s in get(f"{SLF}/study-plot/stations").json()
+            if _SLF_CODE_RE.match(str(s.get("code") or "")) and _in_ch(s) and in_bboxes(s["lon"], s["lat"])
+        ]
         with cf.ThreadPoolExecutor(4) as ex:
             sp_res = list(ex.map(lambda s: _fetch_station(f"study-plot/station/{s['code']}/measurements"), sp))
         for s, ms in zip(sp, sp_res):
@@ -850,8 +812,8 @@ def parse_slf_manual():
                 })
     except Exception as e:
         log("study-plot fail", e)
-    log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual], "map", len(pts))
-    return manual, pts
+    log("SLF manual", [(s["code"], s["name"], s["hs"]) for s in manual])
+    return manual
 
 
 # ---------------- ÖV-Störungswarnung Münsingen <-> Skigebiet (transport.opendata.ch) ----------------
@@ -1485,6 +1447,108 @@ def valid_shapes(v):
     return True
 
 
+# ---------------- Schneehöhenkarte (SLF-Modell, 1-km-Flächen von MeteoSchweiz) ----------------
+def snowmap_season(now):
+    """Das SLF veröffentlicht die Karte vom 1. November bis 30. Juni."""
+    return not 7 <= now.astimezone(ZURICH).month <= 10
+
+
+def snowmap_due(state, now):
+    """Einmal täglich: ab 7 Uhr höchstens alle 30 min nachsehen, bis die Karte von heute da ist."""
+    if fresh(state.get("ts"), now, minutes=28):
+        return False
+    t = _ts(state.get("t"))
+    if t is None:
+        return True
+    loc = now.astimezone(ZURICH)
+    return loc.hour >= 7 and t.astimezone(ZURICH).date() < loc.date()
+
+
+def _snowmap_ring(r, c):
+    """Kontur (Startzelle i/j in halben Zellen, Schritte d als Buchstaben um «M», Lage o auf der Zellkante in
+    Zehnteln) -> Ring wie _encode_ring: 0.1 km ab E 2480 / N 1300 km."""
+    i, j, o, d = r["i"], r["j"], r["o"], r["d"]
+    if type(i) is not int or type(j) is not int or not re.fullmatch(r"[0-9]+", o) or not re.fullmatch(r"[K-O]*", d) or len(d) != 2 * len(o) - 2:
+        raise ValueError("Schneekarte: unbekanntes Konturformat")
+    x0, y0 = round((c["x_min"] - 480) * 10), round((300 - c["y_min"]) * 10)
+    i0, j0, out, px, py = i, j, [], 0, 0
+    for n, digit in enumerate(o):
+        if n:
+            i += ord(d[2 * n - 2]) - 77
+            j += ord(d[2 * n - 1]) - 77
+        if (i + j) % 2 != 1 or not (0 <= i <= 2 * c["x_count"] and 0 <= j <= 2 * c["y_count"]):
+            raise ValueError("Schneekarte: Punkt nicht auf einer Zellkante")
+        x = x0 + (5 * i if i % 2 == 0 else 5 * (i - 1) + int(digit))
+        y = y0 - (5 * j if j % 2 == 0 else 5 * (j - 1) + int(digit))
+        if out and (x, y) == (px, py):
+            continue
+        out += [x - px, y - py]
+        px, py = x, y
+    if abs(i - i0) > 2 or abs(j - j0) > 2:
+        raise ValueError("Schneekarte: Kontur nicht geschlossen")
+    return out if len(out) >= 6 else None
+
+
+def snowmap_shapes(data, legend):
+    """Flächen je Tiefenklasse im Format von radar_shapes; Farben werden über die mitgelieferte Legende zugeordnet."""
+    if data["coords"].get("system") != "LV95":
+        raise ValueError("Schneekarte: unbekanntes Koordinatensystem")
+    cls = {str(x["color"]).lstrip("#").lower(): SNOWMAP_MIN.index(x["min"]) + 1 for x in legend}
+    if len(cls) != len(SNOWMAP_MIN):
+        raise ValueError("Schneekarte: Legende geändert")
+    cls["ffffff"] = SNOWMAP_NONE
+    by = {}
+    for a in data["areas"]:
+        color = str(a["color"]).lower()
+        if color == "333e48":  # Hintergrundfarbe der Website (Ausland)
+            continue
+        if color not in cls:
+            raise ValueError("Schneekarte: unbekannte Farbe " + color)
+        for shape in a["shapes"]:
+            rings = [_snowmap_ring(r, data["coords"]) for r in shape]
+            if rings and rings[0]:
+                by.setdefault(cls[color], []).append([r for r in rings if r])
+    if not any(k != SNOWMAP_NONE for k in by):
+        raise ValueError("Schneekarte: keine Flächen")
+    return [[k, *by[k]] for k in sorted(by)]
+
+
+def parse_snowmap(old_ver=None):
+    """Neuste Karte als (Version, Zeitpunkt, Flächen); None, wenn die Version schon bekannt ist."""
+    ver = get(f"{SNOWMAP_URL}/versions.json").json()[SNOWMAP_KEY]
+    if not re.fullmatch(r"\d{8}_\d{4}", ver):
+        raise ValueError("Schneekarte: ungültige Version")
+    if ver == old_ver:
+        return None
+    meta = get(f"{SNOWMAP_URL}/{SNOWMAP_KEY}/version__{ver}/de/animation.json").json()
+    pic = meta["map_images"][-1]["pictures"][-1]
+    m = re.fullmatch(r"/product/output(/snow/image/heights/version__\d{8}_\d{4}/snow-height_\d{8}_\d{4}\.json)", pic["url"])
+    if not m:
+        raise ValueError("Schneekarte: ungültige Adresse")
+    t = dt.datetime.fromtimestamp(pic["timestamp"], dt.timezone.utc).isoformat(timespec="seconds")
+    return ver, t, snowmap_shapes(get(SNOWMAP_URL + m[1]).json(), meta["legend"])
+
+
+def update_snowmap(prev, prev_file, now):
+    """Liefert (Angaben für data.json, Inhalt von snow.json oder None). Bei Fehlern bleibt die letzte Karte bis 3 Tage."""
+    if not snowmap_season(now):
+        return {"off": True}, None
+    state, file = {}, None
+    if isinstance(prev_file, dict) and prev.get("t") and prev_file.get("t") == prev["t"] and valid_shapes(prev_file.get("v")) and fresh(prev["t"], now, days=3):
+        state, file = dict(prev), {"t": prev["t"], "v": prev_file["v"]}
+    if snowmap_due(state, now):
+        state["ts"] = now.isoformat(timespec="seconds")
+        try:
+            got = parse_snowmap(state.get("ver"))
+            if got and fresh(got[1], now, days=3):
+                state["ver"], state["t"] = got[0], got[1]
+                file = {"t": got[1], "v": got[2]}
+                log("snowmap", got[0], [(c[0], len(c) - 1) for c in got[2]])
+        except Exception as e:
+            log("SNOWMAP FAIL", repr(e))
+    return state, file
+
+
 def _extract_rzc_grid(h5_bytes):
     """Entpackt das 710x640 float64-Niederschlagsgitter (mm/h) begrenzt aus einer MeteoSwiss-rzc-HDF5-Datei."""
     w, h, _, _ = RADAR_CCS4
@@ -2029,21 +2093,43 @@ def _payload(d):
     """Inhalt ohne reine Abrufzeiten (die allein lösen keinen Deploy aus)."""
     p = {k: v for k, v in d.items() if k != "fetched"}
     p["lifts"] = {k: v for k, v in (d.get("lifts") or {}).items() if k not in ("ts", "ad_ts")}
-    for sec in ("transit", "warnings"):
+    for sec in ("transit", "warnings", "snowmap"):
         if isinstance(p.get(sec), dict):
             p[sec] = {k: v for k, v in p[sec].items() if k != "ts"}
     return p
 
 
-def main():
-    prev = {}
-    if PREV and os.path.exists(PREV):
+def _load_json(path):
+    """Objekt aus einer früheren Ausgabe; {} wenn sie fehlt oder kaputt ist."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            loaded = json.load(f)
+        return loaded if isinstance(loaded, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_json(path, data):
+    """Schreibt über eine temporäre Datei, damit nie eine halbe Datei liegen bleibt."""
+    out_dir = os.path.dirname(path) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=out_dir, prefix=".data.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, path)
+    except Exception:
         try:
-            with open(PREV, encoding="utf-8") as f:
-                loaded = json.load(f)
-                prev = loaded if isinstance(loaded, dict) else {}
-        except Exception:
-            prev = {}
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    log("wrote", path, os.path.getsize(path), "bytes")
+
+
+def main():
+    prev = _load_json(PREV)
     now = dt.datetime.now(dt.timezone.utc)
     out = {"fetched": now.isoformat(timespec="seconds")}
 
@@ -2092,6 +2178,11 @@ def main():
     except Exception as e:
         log("SLF FAIL", repr(e))
         out["slf"] = {**prev.get("slf", {}), "ok": False}
+
+    # Schneehöhenkarte: Flächen stehen in snow.json, damit data.json klein bleibt
+    snow_file = None
+    if SNOWMAP_ON:
+        out["snowmap"], snow_file = update_snowmap(prev.get("snowmap") or {}, _load_json(PREV_SNOW), now)
 
     # SLF-Lawinenbulletin: nur holen, wenn ein neues fällig ist
     pa = prev.get("aval") or {}
@@ -2236,21 +2327,9 @@ def main():
         except Exception:
             pass
 
-    out_dir = os.path.dirname(OUT) or "."
-    os.makedirs(out_dir, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=out_dir, prefix=".data.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(out, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, OUT)
-    except Exception:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
-    log("wrote", OUT, os.path.getsize(OUT), "bytes")
+    if snow_file:
+        _write_json(os.path.join(os.path.dirname(OUT), "snow.json"), snow_file)
+    _write_json(OUT, out)
 
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
